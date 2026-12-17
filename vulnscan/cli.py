@@ -49,10 +49,12 @@ SUBCOMMANDS = {
     "surface": "خريطة سطح الهجوم: نقاط الدخول ومدخلاتها والمصادقة الظاهرة والمصارف التي تصل إليها",
     "rules": "اكتب قواعدك واختبرها: حزم القواعد (new وtest وlint وpack وverify وinstall وlist وdocs)",
     "update-data": "تحديث بيانات فاحص المواقع (--web) من آخر إصدار رسمي لكاشِف بعد التحقق منها",
+    "license": "ترخيص Pro أو Team: status وinstall وremove (يُتحقق منه دون اتصال؛ Kashif نفسه مجاني)",
 }
 # English of sub-command descriptions added after the i18n catalogue (1.1.0); the rest come from to_en().
 _SUBCOMMANDS_EN = {
     "update-data": "update the web scanner's data (--web) from the latest official Kashif release, after verifying it",
+    "license": "your Pro or Team license: status, install, remove (checked offline; Kashif itself is free)",
 }
 
 # 1.1.0 passive web scanning options (spec §4.5): help and messages in Arabic and English.
@@ -353,12 +355,12 @@ class _Progress:
 # Sub-commands that forward their arguments to the module's own main(argv): name -> module of this package.
 DELEGATES = {"mcp": "mcp", "export": "exporters", "compliance": "compliance", "history": "history",
              "secrets-history": "history", "triage": "triage", "policy": "policy", "surface": "surface",
-             "rules": "ruletest"}
+             "rules": "ruletest", "license": "license"}
 # Delegates whose --lang also takes "both": their --help and usage errors are then Arabic and English, like
 # `kashif --help`; their reports and messages are English under "both", as the add-on outputs of a scan are
 # (exports, --compliance, the policy explanation). The other delegates take en|ar, so "both" means English there.
 BOTH_LANG = frozenset({"mcp", "export", "compliance", "triage", "policy", "history", "secrets-history", "surface",
-                       "rules"})
+                       "rules", "license"})
 
 
 def _is_arabic_locale(environ=None) -> bool:

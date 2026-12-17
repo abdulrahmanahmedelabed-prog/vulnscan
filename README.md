@@ -580,7 +580,19 @@ Kashif is developed by the Programming Department at the Islamic University of G
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). Kashif and every feature it has today are free and stay free under MIT.
+
+### Pro and Team licenses
+
+The paid plans (Pro and Team) come with a license file: a small JSON file signed with Ed25519. Kashif checks it
+offline, against the public key it ships with and the local clock; it never contacts a server, and nothing about the
+license or your code is sent anywhere. A license stays usable for 7 days after it expires.
+
+```bash
+kashif license install kashif.license   # verify and install it (into ~/.vulnscan/license.json)
+kashif license status                   # plan, holder, users, expiry
+kashif license remove
+```
 
 ---
 
@@ -1423,4 +1435,16 @@ python -m pytest -q
 
 ## الرخصة
 
-MIT
+MIT. Kashif وكل ميزاته الحالية مجانية وتبقى مجانية برخصة MIT.
+
+### ترخيص Pro وTeam
+
+مع الخطتين المدفوعتين (Pro وTeam) يأتي ملف ترخيص: ملف JSON صغير موقَّع بـ Ed25519. يتحقق منه Kashif دون اتصال، بالمفتاح
+العام المضمَّن فيه وبساعة الجهاز؛ لا يتصل بأي خادم، ولا يُرسَل شيء عن الترخيص أو عن الكود إلى أي مكان. ويبقى الترخيص صالحًا
+7 أيام بعد انتهائه.
+
+```bash
+kashif license install kashif.license   # التحقق منه وتثبيته (في ~/.vulnscan/license.json)
+kashif license status                   # الخطة وصاحب الترخيص وعدد المستخدمين وتاريخ الانتهاء
+kashif license remove
+```
