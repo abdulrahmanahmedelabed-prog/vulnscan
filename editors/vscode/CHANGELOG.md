@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- Released with Kashif 1.6.0 (the extension follows the Kashif version). The extension itself is unchanged.
+
 ## 1.5.1
 
 - Released with Kashif 1.5.1 (the extension follows the Kashif version). The extension itself is unchanged.

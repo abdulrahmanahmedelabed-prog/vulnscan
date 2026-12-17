@@ -65,33 +65,19 @@ from a **local web UI** in English and Arabic.
   GitHub Code Scanning and the VS Code SARIF viewer), with stable fingerprints; plus DefectDojo, SonarQube,
   GitLab SAST, Code Climate, JUnit XML, CSV, Jira, GitHub Issues, AWS Security Hub (ASFF) and OCSF.
 
-## What's new in 1.5
+## What's new in 1.6
 
-- **JavaScript and TypeScript, measured** — on CodeQL's labelled security tests (1,238 vulnerable and 267 safe cases,
-  `bench/score_js.py`) the pooled true-positive rate rose from 48.6% to 59.1% and the false-positive rate fell from
-  23.2% to 20.2%. Path traversal went from 59.7% to 85.0% found, command injection from 30.0% to 54.2%, SQL/NoSQL
-  injection from 31.1% to 43.9%. Kashif now follows promisified and `fs`-compatible modules (`fs-extra`,
-  `fs/promises`, `util.promisify`), `spawn` with a shell, and objects filled field by field, and understands checks
-  against a constant (`ALLOWED === x`, `hasOwnProperty` on a constant table) and `res.sendFile` confined by `root`. The
-  per-category table and its limits are under Accuracy.
-- **PHP, measured** — on the NIST SARD PHP Vulnerability Test Suite (41,712 cases, `bench/score_php.py`) the
-  OWASP-style score rose from 6.0% to 45.4%. Kashif now judges which escaper is enough where the value lands (quoted
-  or bare in SQL, shell, XPath, LDAP and `eval`; the HTML context around each `<?php` block), reads the pattern of
-  `preg_match` and the filter of `filter_var`, treats backticks and `exec()` output as commands and sources, and
-  reports redirects whose host comes from the user.
-- **Oracle APEX** — APX024 finds the APEX components that call a package routine through synonyms,
-  `owner.pkg.routine`, constant `execute immediate`, Invoke API processes and other package routines (up to three
-  hops), and takes the authorization scheme of parent regions and of the dynamic-action event. A button's scheme is not
-  counted as protecting the process it submits (a request can name the button even when it is not shown). Readable
-  YAML exports carry schemes too, and an application scanned in both forms is reported once. Deinstall and upgrade
-  scripts, APEX 4 sources built with `s := s || …` and the APEX 5.0 and 24.1 script formats are now read.
-- **1.5.1** — APX024 no longer counts a helper that catches the check's own exception by name and swallows it, and
-  compares a check's string answer exactly as Oracle does ('Y'/'N', 'TRUE'/'FALSE', '1'/'0'); any other string, such as
-  a role name, is not taken as the check's answer.
-- **Earlier in 1.x** — 1.1 rebuilt the passive web scanner from scratch; 1.2 raised the Python
-  Benchmark from 74.0% to 90.2%; 1.3 added APX024 and a measured comparison with Bandit and Semgrep; 1.4 followed the
-  paths inside APX024 routines, read Supporting Objects packages, cut skipped PL/SQL statements tenfold and raised the
-  Python Benchmark to 93.1%. Every release is described in `CHANGELOG.md`.
+- **Pro and Team plans** — Kashif stays free and MIT, with every feature it has today. The paid plans add a
+  commercial invoice, email support and early access to Pro features as they ship (signed PDF compliance reports,
+  scheduled site monitoring and a team dashboard are planned, not available yet). Plans and prices are on the website.
+- **Offline licenses** — `kashif license install | status | remove`. A license is a small JSON file signed with
+  Ed25519; Kashif checks it against the key it ships with and the local clock, never contacting a server, and keeps it
+  usable for 7 days after it expires.
+- **Earlier in 1.x** — 1.1 rebuilt the passive web scanner from scratch; 1.2 raised the Python Benchmark from 74.0% to
+  90.2%; 1.3 added APX024 and a measured comparison with Bandit and Semgrep; 1.4 followed the paths inside APX024
+  routines and raised the Python Benchmark to 93.1%; 1.5 measured JavaScript/TypeScript (CodeQL tests: 48.6% → 59.1%
+  found) and PHP (NIST SARD: 6.0% → 45.4%) and closed the Oracle APEX limits of 1.4; 1.5.1 tightened APX024's reading
+  of swallowed exceptions and string answers. Every release is described in `CHANGELOG.md`.
 
 ## Install
 
@@ -279,7 +265,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.5.1`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.6.0`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -635,28 +621,18 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 تشفير ضعيف وتعطيل TLS، إعدادات خطرة (debug، CORS، 0.0.0.0)، أمان الموبايل، أمان الحاويات و CI،
 سلامة الذاكرة في C، تسجيل بيانات حساسة، وملفات لا يجوز شحنها (.env، مفاتيح SSH، قواعد بيانات).
 
-### الجديد في 1.5
+### الجديد في 1.6
 
-- **JavaScript وTypeScript بأرقام مقيسة:** على اختبارات CodeQL المُعلَّمة (1,238 حالة ثغرة و267 حالة آمنة،
-  `bench/score_js.py`) ارتفعت نسبة الثغرات المكتشفة في المجموع من 48.6% إلى 59.1%، وانخفضت نسبة الإنذارات الخاطئة من
-  23.2% إلى 20.2%. ارتفع اكتشاف اجتياز المسار من 59.7% إلى 85.0%، وحقن الأوامر من 30.0% إلى 54.2%، وحقن SQL/NoSQL من
-  31.1% إلى 43.9%. صار Kashif يتتبّع الوحدات المحوّلة إلى وعود والمتوافقة مع `fs` (`fs-extra` و`fs/promises`
-  و`util.promisify`)، و`spawn` مع الصدفة، والكائنات التي تُملأ حقلًا حقلًا، ويفهم المقارنة بقيمة ثابتة (`ALLOWED === x`
-  و`hasOwnProperty` على جدول ثابت) و`res.sendFile` المقيّدة بـ `root`. والجدول لكل فئة مع حدوده في قسم الدقة.
-- **PHP بأرقام مقيسة:** على مجموعة NIST SARD لثغرات PHP (41,712 حالة، `bench/score_php.py`) ارتفعت النتيجة بطريقة
-  OWASP من 6.0% إلى 45.4%. صار Kashif يحكم أي دالة هروب تكفي حيث تقع القيمة (بين علامتي اقتباس أو دونهما في SQL
-  والصدفة وXPath وLDAP و`eval`، وسياق HTML حول كل كتلة `<?php`)، ويقرأ نمط `preg_match` ومرشّح `filter_var`، ويعامل
-  علامات `` ` `` ومخرجات `exec()` أوامرَ ومصادرَ للبيانات، ويُبلغ عن إعادة التوجيه إلى مضيف يحدده المستخدم.
-- **Oracle APEX:** تجد APX024 مكوّنات APEX التي تستدعي روتين الحزمة عبر المرادفات و`owner.pkg.routine` و`execute
-  immediate` بنص ثابت وعمليات Invoke API وروتينات الحزم الأخرى (حتى ثلاث خطوات)، وتأخذ مخطط التفويض من المناطق الأم ومن
-  حدث الإجراء الديناميكي. ولا يُعدّ مخطط الزر حمايةً للعملية التي يرسلها (يمكن إرسال طلب يحمل اسم الزر ولو لم يُعرض).
-  وتُقرأ المخططات من التصدير المقروء (YAML) أيضًا، والتطبيق المفحوص بصيغتيه يُبلَّغ عنه مرة واحدة. وصارت تُقرأ سكربتات
-  إزالة التثبيت والترقية، ومصادر APEX 4 المبنية بـ `s := s || …`، وصيغ السكربتات في APEX 5.0 و24.1.
-- **1.5.1:** لم تعد APX024 تعدّ تحققًا روتينًا مساعدًا يمسك استثناء التحقق باسمه ويبتلعه، وصارت تقارن جواب التحقق النصي
-  كما يقارنه Oracle (`'Y'`/`'N'` و`'TRUE'`/`'FALSE'` و`'1'`/`'0'`)؛ أي نص آخر، مثل اسم دور، لا يُعدّ جوابًا للتحقق.
-- **قبل ذلك في 1.x:** أعاد 1.1 بناء فاحص المواقع السلبي من جديد، ورفع 1.2 نتيجة Python في Benchmark من 74.0%
-  إلى 90.2%، وأضاف 1.3 القاعدة APX024 ومقارنة مقيسة مع Bandit وSemgrep، وتتبّع 1.4 المسارات داخل روتينات APX024 وقرأ
-  حزم كائنات الدعم وقلّل عبارات PL/SQL المتخطّاة عشر مرات ورفع نتيجة Python إلى 93.1%. تفاصيل كل إصدار في `CHANGELOG.md`.
+- **خطتا Pro وTeam:** يبقى Kashif مجانيًا برخصة MIT بكل ميزاته الحالية. وتضيف الخطتان المدفوعتان فاتورة تجارية ودعمًا
+  بالبريد ووصولًا مبكرًا إلى ميزات Pro فور صدورها (تقارير امتثال PDF موقّعة، ومراقبة مجدولة للمواقع، ولوحة للفريق: مخطط
+  لها وغير متاحة بعد). الخطط والأسعار في الموقع.
+- **تراخيص تعمل دون اتصال:** ‏`kashif license install | status | remove`. الترخيص ملف JSON صغير موقّع بـ Ed25519؛ يتحقق
+  منه Kashif بالمفتاح المضمَّن فيه وبساعة الجهاز دون الاتصال بأي خادم، ويبقى صالحًا 7 أيام بعد انتهائه.
+- **قبل ذلك في 1.x:** أعاد 1.1 بناء فاحص المواقع السلبي، ورفع 1.2 نتيجة Python في Benchmark من 74.0% إلى 90.2%، وأضاف
+  1.3 القاعدة APX024 ومقارنة مقيسة مع Bandit وSemgrep، وتتبّع 1.4 المسارات داخل روتينات APX024 ورفع نتيجة Python إلى
+  93.1%، وقاس 1.5 دقة JavaScript/TypeScript (اختبارات CodeQL: من 48.6% إلى 59.1%) وPHP (‏NIST SARD: من 6.0% إلى 45.4%)
+  وأغلق حدود Oracle APEX في 1.4، وأحكم 1.5.1 قراءة APX024 للاستثناءات المبتلعة والأجوبة النصية. تفاصيل كل إصدار في
+  `CHANGELOG.md`.
 
 ### ما أضافه 1.0
 
