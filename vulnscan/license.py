@@ -42,7 +42,7 @@ MAX_FILE_BYTES = 16 * 1024
 # Trusted license-signing public keys (raw 32-byte Ed25519 keys, base64). More than one allows rotating the key:
 # licenses signed by an older key stay valid while its public key is listed.
 PUBLIC_KEYS: tuple[str, ...] = (
-    "oH57Oyj7aW29itj0qqdil0i92oUFhmPTtK/zPvJ8Tw8=",       # key 1, created 2026-12-17
+    "oH57Oyj7aW29itj0qqdil0i92oUFhmPTtK/zPvJ8Tw8=",  # key 1, 2026-12-17; a PUBLIC key, not a secret  # nosec
 )
 
 _FIELDS = ("kashif_license", "id", "holder", "plan", "seats", "period", "issued", "expires")
