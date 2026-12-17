@@ -69,7 +69,7 @@
 </script>
 <script type="application/ld+json" id="ld-faq">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-{"@type":"Question","name":"Is Kashif free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no paid tier, no account and no usage limits."}},
+{"@type":"Question","name":"Is Kashif free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no account and no usage limits. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked."}},
 {"@type":"Question","name":"Does Kashif upload my code?","acceptedAnswer":{"@type":"Answer","text":"No. Everything runs locally and the web UI listens on 127.0.0.1 only. The only network call in a code scan is the optional OSV.dev dependency lookup, which sends package names and versions, never source code. Turn it off with --no-deps."}},
 {"@type":"Question","name":"Can it run offline or in an air-gapped network?","acceptedAnswer":{"@type":"Answer","text":"Yes. Copy the single binary (or install the Python package) and run with --no-deps --no-external. No step of a code scan needs the network."}},
 {"@type":"Question","name":"How accurate is it?","acceptedAnswer":{"@type":"Answer","text":"On the OWASP Benchmark it scores 93.1% for Python and 98.3% for Java (mean of TPR minus FPR per category, computed with the project's own scorer), and you can reproduce both with one command. The Benchmark is a synthetic suite, so the score shows how the engine reasons rather than how accurate it is on your code. Like every static analyzer it has false positives and misses; treat results as a strong first pass, not a replacement for review."}},
@@ -77,6 +77,7 @@
 {"@type":"Question","name":"How do I use it in CI?","acceptedAnswer":{"@type":"Answer","text":"Run kashif with -f sarif and upload the file to GitHub Code Scanning, or use --fail-on high to fail the build. With --baseline, only findings that are new since the baseline fail the build."}},
 {"@type":"Question","name":"How does it compare with Semgrep, SonarQube, Snyk Code or CodeQL?","acceptedAnswer":{"@type":"Answer","text":"Those tools have far more rules and library models and years of real-world tuning. Kashif's strengths are running fully locally with zero dependencies, Oracle APEX and PL/SQL, archives and Android apps, passive web checks and an Arabic interface in one tool. It can also merge Semgrep, Bandit, gitleaks and npm audit results into its dashboard."}},
 {"@type":"Question","name":"How do I report a security issue in Kashif?","acceptedAnswer":{"@type":"Answer","text":"Use GitHub private vulnerability reporting, as described in SECURITY.md. Please do not open a public issue."}},
+{"@type":"Question","name":"Will the free version stay free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Everything Kashif does today stays free and open source under the MIT license, and no feature that is free now will move behind a paywall. Every release published under MIT stays MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship."}},
 {"@type":"Question","name":"Is a web scan safe to run against my live site?","acceptedAnswer":{"@type":"Answer","text":"It is built to be: plain GET requests within a stated budget (at most 45 by default), at least 0.2 s apart and one at a time, with an honest User-Agent and no payloads. Run it only on sites you own or are authorized in writing to test."}}
 ]}
 </script>
@@ -515,6 +516,42 @@ html[lang="ar"] thead th{letter-spacing:0;text-transform:none;font-size:13px}
 .sec-list .card h3{font-size:16px}
 .sec-list .card p{font-size:14.5px}
 
+/* pricing */
+#pricing + section{border-top:1px solid var(--line)}
+.bill{display:flex;justify-content:center;margin:-16px 0 32px}
+.bill .seg{padding:4px;border-radius:12px;background:var(--bg2)}
+.bill .seg button{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:9px;font-size:14.5px}
+.save{font-size:11.5px;font-weight:700;color:var(--accent-ink);background:var(--tint);border:1px solid var(--tint-bd);border-radius:999px;padding:0 8px;line-height:1.6;white-space:nowrap}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch}
+.plan{display:flex;flex-direction:column;padding:26px 24px}
+.plan.pro{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.plan.pro:hover{border-color:var(--accent)}
+.plan h3{font-size:19px;margin:0}
+.plan .plan-for{font-size:14px;margin:4px 0 18px;min-height:3.2em}
+html[lang="ar"] .plan .plan-for,html[lang="ar"] .plan .pnote{min-height:3.6em}
+.price{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.price b{font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.1;color:var(--text)}
+.price b.word{font-size:30px;letter-spacing:-.02em;line-height:1.35}
+html[lang="ar"] .price b.word{letter-spacing:0}
+.price .per{color:var(--muted);font-size:14.5px}
+.plan .pnote{font-size:13px;color:var(--dim);margin:6px 0 18px;min-height:3.2em}
+.plan .btn{width:100%;margin-bottom:22px;white-space:normal;text-align:center}
+.plan .btn[hidden]{display:none}
+.plan .btn[disabled]{cursor:not-allowed;background:var(--panel2);color:var(--muted);border-color:var(--line2);box-shadow:none;filter:none}
+.plan .ticks li{font-size:14.5px}
+.plan .ticks .lock{color:var(--text);font-weight:600}
+.pay-note{display:flex;gap:10px;align-items:flex-start;justify-content:center;max-width:820px;margin:22px auto 0;color:var(--muted);font-size:14.5px;text-align:center}
+.pay-note svg{width:17px;height:17px;flex:none;margin-top:4px;color:var(--accent-ink)}
+.soon-card{margin-top:28px}
+.soon-card .kicker{align-items:flex-start}
+.soon-card .kicker p{margin-top:2px}
+.soon-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.soon-list li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:4px 10px;align-content:start;border:1px dashed var(--line2);border-radius:14px;padding:14px 16px;background:var(--bg2)}
+.soon-list svg{width:18px;height:18px;margin-top:3px;color:var(--cyan-ink)}
+.soon-list b{color:var(--text);font-weight:600;font-size:15px}
+.soon-list span{grid-column:2;color:var(--muted);font-size:14px}
+.soon-list .pill{justify-self:start;font-size:11.5px;font-weight:700;color:var(--cyan-ink);background:var(--tint2);border:1px solid var(--tint2-bd);border-radius:999px;padding:0 8px;line-height:1.6;margin-top:4px}
+
 /* download */
 .dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .os{display:flex;flex-direction:column;gap:6px;position:relative}
@@ -585,7 +622,7 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
   .hero-grid{grid-template-columns:minmax(0,1fr);gap:44px}
   .hero-copy{max-width:760px}
   .proof ul{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dl,.plans{grid-template-columns:repeat(2,minmax(0,1fr))}
   .langs{grid-template-columns:repeat(4,minmax(0,1fr))}
   .acc,.how,.sec-grid,.web-top,.fam-wrap{grid-template-columns:minmax(0,1fr)}
   .foot{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -593,7 +630,7 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
 }
 @media(max-width:820px){
   section{padding:72px 0}
-  .grid,.grid.g2,.two,.honest,.runs,.lenses,.web-bottom{grid-template-columns:minmax(0,1fr)}
+  .grid,.grid.g2,.two,.honest,.runs,.lenses,.web-bottom,.soon-list{grid-template-columns:minmax(0,1fr)}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .langs{grid-template-columns:repeat(3,minmax(0,1fr))}
   .mstats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -620,7 +657,9 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
   .gtile{grid-template-columns:4.2rem minmax(0,1fr)}
   .gtile .gl{font-size:24px}
   .fam td{width:38%}
-  .dl,.sec-list{grid-template-columns:minmax(0,1fr)}
+  .dl,.sec-list,.plans{grid-template-columns:minmax(0,1fr)}
+  .plan .plan-for,.plan .pnote{min-height:0}
+  .bill .seg button{padding:8px 14px}
   .langs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stat b{font-size:34px}
   .code{font-size:11.5px}
@@ -687,6 +726,7 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
         <a href="#ci" data-i18n="nav.ci">CI/CD</a>
         <a href="#accuracy" data-i18n="nav.accuracy">Accuracy</a>
         <a href="#compare" data-i18n="nav.compare">Compare</a>
+        <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
         <a href="#download" data-i18n="nav.download">Download</a>
         <a href="#faq" data-i18n="nav.faq">FAQ</a>
       </div>
@@ -1253,6 +1293,89 @@ gh attestation verify kashif-linux-x86_64 \
   </div>
 </section>
 
+<section id="pricing" aria-labelledby="price-h">
+  <div class="wrap">
+    <div class="sec-head center">
+      <span class="eyebrow" data-i18n="price.eyebrow">Pricing</span>
+      <h2 id="price-h" data-i18n="price.h2">Free forever. Paid plans when you need more.</h2>
+      <p data-i18n="price.sub">Everything Kashif does today is free and open source under MIT, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.</p>
+    </div>
+    <div class="bill">
+      <div class="seg" role="group" aria-label="Billing period" data-i18n-attr="aria-label:price.period">
+        <button type="button" data-period="monthly" aria-pressed="false"><span data-i18n="price.monthly">Monthly</span></button>
+        <button type="button" data-period="yearly" aria-pressed="true"><span data-i18n="price.yearly">Yearly</span><span class="save" data-i18n="price.save">2 months free</span></button>
+      </div>
+    </div>
+    <div class="plans">
+      <article class="card plan" aria-labelledby="plan-free-h">
+        <h3 id="plan-free-h" data-i18n="plan.free">Free</h3>
+        <p class="plan-for" data-i18n="plan.free.for">For everyone: individuals, teams and companies.</p>
+        <div class="price"><b class="ltr">$0</b><span class="per" data-i18n="plan.free.per">forever</span></div>
+        <p class="pnote" data-i18n="plan.free.note">MIT license. No account, no limits.</p>
+        <a class="btn" href="#download"><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg><span data-i18n="plan.free.btn">Download free</span></a>
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.1">Code scanning in 12 languages, plus Oracle APEX, PL/SQL and Android</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.2">The passive web scanner, with 184 checks</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.3">The local web UI and reports</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.4">The MCP server and the VS Code extension</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.5">Compliance mapping to 10 frameworks</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.lock" class="lock">Nothing that is free today will ever be locked.</span></li>
+        </ul>
+      </article>
+      <article class="card plan pro" data-plan="pro" aria-labelledby="plan-pro-h">
+        <h3 id="plan-pro-h" data-i18n="plan.pro">Pro</h3>
+        <p class="plan-for" data-i18n="plan.pro.for">For one developer who uses Kashif at work.</p>
+        <div class="price"><b class="ltr amt">$50</b><span class="per">/ year</span></div>
+        <p class="pnote">Paid once a year: $4.17 a month.</p>
+        <button type="button" class="btn primary buy-soon" disabled data-i18n="price.soon">Coming soon</button>
+        <a class="btn primary buy" target="_blank" rel="noopener" hidden></a>
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.1">Everything in Free</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.2">A license file for one developer</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.3">A commercial invoice</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.4">Email support within 2 business days</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.5">Early access to Pro features as they ship</span></li>
+        </ul>
+      </article>
+      <article class="card plan" data-plan="team" aria-labelledby="plan-team-h">
+        <h3 id="plan-team-h" data-i18n="plan.team">Team</h3>
+        <p class="plan-for" data-i18n="plan.team.for">For a team of up to 10 users.</p>
+        <div class="price"><b class="ltr amt">$120</b><span class="per">/ year</span></div>
+        <p class="pnote">Paid once a year: $10 a month.</p>
+        <button type="button" class="btn buy-soon" disabled data-i18n="price.soon">Coming soon</button>
+        <a class="btn buy" target="_blank" rel="noopener" hidden></a>
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.team.1">Everything in Pro</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.team.2">Licenses for up to 10 users</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.team.3">Email support within 1 business day</span></li>
+        </ul>
+      </article>
+      <article class="card plan" aria-labelledby="plan-ent-h">
+        <h3 id="plan-ent-h" data-i18n="plan.ent">Enterprise</h3>
+        <p class="plan-for" data-i18n="plan.ent.for">For organizations that need more than a license.</p>
+        <div class="price"><b class="word" data-i18n="plan.ent.price">Custom</b></div>
+        <p class="pnote" data-i18n="plan.ent.note">Priced for your organization.</p>
+        <a class="btn" href="https://github.com/abdulrahmanahmedelabed-prog/vulnscan/issues/new?title=Enterprise%20inquiry" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-gh"/></svg><span data-i18n="plan.ent.btn">Contact us</span></a>
+        <ul class="ticks">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.1">Help deploying on premises</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.2">Custom rules for Oracle APEX and PL/SQL</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.3">Training for your team</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.4">A service-level agreement (SLA)</span></li>
+        </ul>
+      </article>
+    </div>
+    <p class="pay-note"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="price.pay">Payments are processed by Payoneer. After payment you receive your license file by email within one business day. Licenses are checked offline: Kashif never contacts a server to verify them.</span></p>
+    <div class="card soon-card">
+      <div class="kicker"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></div><div><h3 data-i18n="soon.h">Planned Pro features</h3><p data-i18n="soon.p">Not available yet. Pro and Team licenses get early access to each one as it ships.</p></div></div>
+      <ul class="soon-list">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><b data-i18n="soon.1.h">Signed PDF compliance reports</b><span data-i18n="soon.1.p">A signed PDF report for auditors, mapped to the frameworks you choose.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><b data-i18n="soon.2.h">Scheduled monitoring</b><span data-i18n="soon.2.p">Kashif rescans your sites on a schedule and alerts you when something changes.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-ui"/></svg><b data-i18n="soon.3.h">Shared team dashboard</b><span data-i18n="soon.3.p">One place where your team sees and triages findings together.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
 <section id="download" aria-labelledby="dl-h">
   <div class="wrap">
     <div class="sec-head">
@@ -1308,6 +1431,7 @@ kashif ./project -f sarif -o out.sarif    <span class="c"># CLI</span></div></di
       <details><summary data-i18n="q7">How does it compare with Semgrep, SonarQube, Snyk Code or CodeQL?</summary><p data-i18n="a7"></p></details>
       <details><summary data-i18n="q9">Is a web scan safe to run against my live site?</summary><p data-i18n="a9"></p></details>
       <details><summary data-i18n="q8">How do I report a security issue in Kashif?</summary><p data-i18n="a8"></p></details>
+      <details><summary data-i18n="q10">Will the free version stay free?</summary><p data-i18n="a10"></p></details>
     </div>
   </div>
 </section>
@@ -1340,6 +1464,7 @@ kashif ./project -f sarif -o out.sarif    <span class="c"># CLI</span></div></di
         <li><a href="#features" data-i18n="nav.features">Features</a></li>
         <li><a href="#web" data-i18n="nav.web">Web scanning</a></li>
         <li><a href="#accuracy" data-i18n="nav.accuracy">Accuracy</a></li>
+        <li><a href="#pricing" data-i18n="nav.pricing">Pricing</a></li>
         <li><a href="#download" data-i18n="nav.download">Download</a></li>
         <li><a href="#faq" data-i18n="nav.faq">FAQ</a></li>
       </ul></nav>
@@ -1419,6 +1544,14 @@ const DL = {
   "mac-arm": "kashif-macos-arm64",
   "mac-x64": "kashif-macos-x86_64"
 };
+
+/* ======================================================================
+   PAYMENT LINKS — the ONLY place they live. Paste each Payoneer payment
+   link (https://…) between the quotes. While a link is empty its button
+   stays disabled and reads "Coming soon"; nothing else needs to change.
+   ====================================================================== */
+const PAY_LINKS = {pro_monthly:"", pro_yearly:"", team_monthly:"", team_yearly:""};
+const PRICES = {pro: {monthly: 5, yearly: 50}, team: {monthly: 12, yearly: 120}};  // USD
 
 const CAT = {
   en: { cmdi:"Command injection", crypto:"Weak cipher", codeinj:"Code injection", deserialization:"Insecure deserialization", hash:"Weak hashing", ldapi:"LDAP injection", pathtraver:"Path traversal", redirect:"Open redirect", securecookie:"Insecure cookie", sqli:"SQL injection", trustbound:"Trust boundary violation", weakrand:"Weak randomness", xpathi:"XPath injection", xss:"Cross-site scripting", xxe:"XML external entities" },
@@ -1544,7 +1677,7 @@ en: {
   "pip.h":"Or install with pip","pip.p":"Python 3.10 or later. No runtime dependencies are installed.",
   "legal":"Scan only what you own or are authorized in writing to test. Scanning other people's systems without permission may be illegal.",
   "faq.eyebrow":"FAQ","faq.h2":"Questions, answered.",
-  "q1":"Is Kashif free?","a1":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no paid tier, no account and no usage limits.",
+  "q1":"Is Kashif free?","a1":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no account and no usage limits. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked.",
   "q2":"Does Kashif upload my code?","a2":"No. Everything runs locally and the web UI listens on 127.0.0.1 only. The only network call in a code scan is the optional OSV.dev dependency lookup, which sends package names and versions, never source code. Turn it off with --no-deps.",
   "q3":"Can it run offline or in an air-gapped network?","a3":"Yes. Copy the single binary (or install the Python package) and run with --no-deps --no-external. No step of a code scan needs the network.",
   "q4":"How accurate is it?","a4":"On the OWASP Benchmark it scores {overall_py}% for Python and {overall_java}% for Java (mean of TPR minus FPR per category, computed with the project's own scorer), and you can reproduce both with one command. The Benchmark is a synthetic suite, so the score shows how the engine reasons rather than how accurate it is on your code. Like every static analyzer it has false positives and misses; treat results as a strong first pass, not a replacement for review.",
@@ -1653,6 +1786,67 @@ en: {
   "final.docs.href":"docs.html?lang=en",
   "foot.web":"Web scanning guide",
   "foot.checks":"Web checks",
+  "nav.pricing":"Pricing",
+  "price.eyebrow":"Pricing",
+  "price.h2":"Free forever. Paid plans when you need more.",
+  "price.sub":"Everything Kashif does today is free and open source under MIT, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.",
+  "price.period":"Billing period",
+  "price.monthly":"Monthly",
+  "price.yearly":"Yearly",
+  "price.save":"2 months free",
+  "price.per.monthly":"/ month",
+  "price.per.yearly":"/ year",
+  "price.note.monthly":"Paid month by month, with no long-term commitment.",
+  "price.note.yearly":"Paid once a year: {m} a month.",
+  "price.soon":"Coming soon",
+  "price.pay":"Payments are processed by Payoneer. After payment you receive your license file by email within one business day. Licenses are checked offline: Kashif never contacts a server to verify them.",
+  "price.newtab":"(opens Payoneer in a new tab)",
+  "plan.free":"Free",
+  "plan.free.for":"For everyone: individuals, teams and companies.",
+  "plan.free.per":"forever",
+  "plan.free.note":"MIT license. No account, no limits.",
+  "plan.free.btn":"Download free",
+  "plan.free.1":"Code scanning in 12 languages, plus Oracle APEX, PL/SQL and Android",
+  "plan.free.2":"The passive web scanner, with 184 checks",
+  "plan.free.3":"The local web UI and reports",
+  "plan.free.4":"The MCP server and the VS Code extension",
+  "plan.free.5":"Compliance mapping to 10 frameworks",
+  "plan.free.lock":"Nothing that is free today will ever be locked.",
+  "plan.pro":"Pro",
+  "plan.pro.for":"For one developer who uses Kashif at work.",
+  "plan.pro.1":"Everything in Free",
+  "plan.pro.2":"A license file for one developer",
+  "plan.pro.3":"A commercial invoice",
+  "plan.pro.4":"Email support within 2 business days",
+  "plan.pro.5":"Early access to Pro features as they ship",
+  "plan.pro.buy.monthly":"Buy Pro monthly",
+  "plan.pro.buy.yearly":"Buy Pro yearly",
+  "plan.team":"Team",
+  "plan.team.for":"For a team of up to 10 users.",
+  "plan.team.1":"Everything in Pro",
+  "plan.team.2":"Licenses for up to 10 users",
+  "plan.team.3":"Email support within 1 business day",
+  "plan.team.buy.monthly":"Buy Team monthly",
+  "plan.team.buy.yearly":"Buy Team yearly",
+  "plan.ent":"Enterprise",
+  "plan.ent.for":"For organizations that need more than a license.",
+  "plan.ent.price":"Custom",
+  "plan.ent.note":"Priced for your organization.",
+  "plan.ent.btn":"Contact us",
+  "plan.ent.1":"Help deploying on premises",
+  "plan.ent.2":"Custom rules for Oracle APEX and PL/SQL",
+  "plan.ent.3":"Training for your team",
+  "plan.ent.4":"A service-level agreement (SLA)",
+  "soon.h":"Planned Pro features",
+  "soon.p":"Not available yet. Pro and Team licenses get early access to each one as it ships.",
+  "soon.1.h":"Signed PDF compliance reports",
+  "soon.1.p":"A signed PDF report for auditors, mapped to the frameworks you choose.",
+  "soon.2.h":"Scheduled monitoring",
+  "soon.2.p":"Kashif rescans your sites on a schedule and alerts you when something changes.",
+  "soon.3.h":"Shared team dashboard",
+  "soon.3.p":"One place where your team sees and triages findings together.",
+  "q10":"Will the free version stay free?",
+  "a10":"Yes. Everything Kashif does today stays free and open source under the MIT license, and no feature that is free now will move behind a paywall. Every release published under MIT stays MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship.",
   "latest":"latest"
 },
 ar: {
@@ -1773,7 +1967,7 @@ ar: {
   "pip.h":"أو ثبّته عبر pip","pip.p":"Python 3.10 أو أحدث، دون تثبيت أي اعتماديات تشغيل.",
   "legal":"افحص فقط ما تملكه أو ما لديك تصريح كتابي بفحصه. فحص أنظمة الآخرين دون إذن قد يكون مخالفًا للقانون.",
   "faq.eyebrow":"الأسئلة الشائعة","faq.h2":"أسئلة وأجوبة.",
-  "q1":"هل كاشِف مجاني؟","a1":"نعم. كاشِف مفتوح المصدر برخصة MIT: مجاني للاستخدام الشخصي والتجاري، بلا نسخة مدفوعة ولا حساب ولا حدود للاستخدام.",
+  "q1":"هل كاشِف مجاني؟","a1":"نعم. كاشِف مفتوح المصدر برخصة MIT: مجاني للاستخدام الشخصي والتجاري، بلا حساب ولا حدود للاستخدام. وتضيف خطط مدفوعة اختيارية الدعم والفاتورة ومزايا احترافية قادمة، ولن يُقفل أي شيء مجاني اليوم.",
   "q2":"هل يرفع كاشِف الكود الخاص بي؟","a2":"لا. كل شيء يعمل محليًا، والواجهة تستمع على 127.0.0.1 فقط. الاتصال الشبكي الوحيد في فحص الكود، وهو اختياري، استعلام OSV.dev عن الاعتماديات، وترسل أسماء الحزم وإصداراتها فقط، لا الكود أبدًا. عطّلها بـ ‎--no-deps.",
   "q3":"هل يعمل دون إنترنت أو في شبكة معزولة؟","a3":"نعم. انسخ الملف التنفيذي (أو ثبّت حزمة Python) وشغّله بـ ‎--no-deps --no-external، ولن تحتاج أي خطوة من فحص الكود إلى الشبكة.",
   "q4":"ما مدى دقته؟","a4":"على OWASP Benchmark يحقق {overall_py}% في Python و{overall_java}% في Java (متوسط TPR − FPR لكل فئة، بأداة التقييم الخاصة بالمشروع)، ويمكنك إعادة إنتاج النتيجتين بأمر واحد. وBenchmark مجموعة اصطناعية، فالنتيجة تبيّن طريقة تفكير المحرّك لا دقته على كودك. وككل محلّل ساكن قد يُخطئ إيجابًا أو يفوّت ثغرات؛ فاعتبر نتائجه طبقة أولى قوية لا بديلًا عن المراجعة.",
@@ -1882,6 +2076,67 @@ ar: {
   "final.docs.href":"docs.html?lang=ar",
   "foot.web":"دليل فحص المواقع",
   "foot.checks":"فحوص المواقع",
+  "nav.pricing":"الأسعار",
+  "price.eyebrow":"الأسعار",
+  "price.h2":"مجاني للأبد، وخطط مدفوعة حين تحتاج المزيد.",
+  "price.sub":"كل ما يفعله كاشِف اليوم مجاني ومفتوح المصدر برخصة MIT، وسيبقى كذلك. تضيف الخطط المدفوعة ترخيصًا لشركتك وفاتورة ودعمًا بالبريد الإلكتروني ووصولًا مبكرًا إلى المزايا الاحترافية الجديدة.",
+  "price.period":"فترة الدفع",
+  "price.monthly":"شهري",
+  "price.yearly":"سنوي",
+  "price.save":"شهران مجانًا",
+  "price.per.monthly":"شهريًا",
+  "price.per.yearly":"سنويًا",
+  "price.note.monthly":"تدفع شهرًا بشهر، بلا التزام طويل.",
+  "price.note.yearly":"دفعة واحدة في السنة: {m} في الشهر.",
+  "price.soon":"قريبًا",
+  "price.pay":"تتم معالجة المدفوعات عبر Payoneer. بعد الدفع يصلك ملف الترخيص بالبريد الإلكتروني خلال يوم عمل واحد. تعمل التراخيص دون اتصال بالإنترنت، ولا يتصل كاشِف بأي خادم للتحقق منها.",
+  "price.newtab":"(تفتح صفحة Payoneer في لسان جديد)",
+  "plan.free":"المجانية",
+  "plan.free.for":"للجميع: أفرادًا وفرقًا وشركات.",
+  "plan.free.per":"للأبد",
+  "plan.free.note":"رخصة MIT. بلا حساب وبلا حدود.",
+  "plan.free.btn":"حمّل مجانًا",
+  "plan.free.1":"فحص الكود في 12 لغة، إضافة إلى Oracle APEX وPL/SQL وتطبيقات أندرويد",
+  "plan.free.2":"فاحص المواقع السلبي بـ 184 فحصًا",
+  "plan.free.3":"واجهة الويب المحلية والتقارير",
+  "plan.free.4":"خادم MCP وإضافة VS Code",
+  "plan.free.5":"ربط النتائج بعشرة أطر امتثال",
+  "plan.free.lock":"لن يُقفل أبدًا أي شيء مجاني اليوم.",
+  "plan.pro":"الاحترافية",
+  "plan.pro.for":"لمطوّر واحد يستخدم كاشِف في عمله.",
+  "plan.pro.1":"كل ما في الخطة المجانية",
+  "plan.pro.2":"ملف ترخيص لمطوّر واحد",
+  "plan.pro.3":"فاتورة تجارية",
+  "plan.pro.4":"دعم بالبريد الإلكتروني خلال يومَي عمل",
+  "plan.pro.5":"وصول مبكر إلى المزايا الاحترافية فور صدورها",
+  "plan.pro.buy.monthly":"اشترِ الاحترافية شهريًا",
+  "plan.pro.buy.yearly":"اشترِ الاحترافية سنويًا",
+  "plan.team":"الفريق",
+  "plan.team.for":"لفريق يصل إلى 10 مستخدمين.",
+  "plan.team.1":"كل ما في الخطة الاحترافية",
+  "plan.team.2":"تراخيص لما يصل إلى 10 مستخدمين",
+  "plan.team.3":"دعم بالبريد الإلكتروني خلال يوم عمل واحد",
+  "plan.team.buy.monthly":"اشترِ خطة الفريق شهريًا",
+  "plan.team.buy.yearly":"اشترِ خطة الفريق سنويًا",
+  "plan.ent":"المؤسسات",
+  "plan.ent.for":"للمؤسسات التي تحتاج أكثر من ترخيص.",
+  "plan.ent.price":"حسب الطلب",
+  "plan.ent.note":"سعر يناسب مؤسستك.",
+  "plan.ent.btn":"تواصل معنا",
+  "plan.ent.1":"مساعدة في التثبيت على خوادمك الداخلية",
+  "plan.ent.2":"قواعد مخصّصة لـ Oracle APEX وPL/SQL",
+  "plan.ent.3":"تدريب لفريقك",
+  "plan.ent.4":"اتفاقية مستوى خدمة (SLA)",
+  "soon.h":"مزايا احترافية قادمة",
+  "soon.p":"غير متاحة بعد. يحصل أصحاب تراخيص الخطة الاحترافية وخطة الفريق على وصول مبكر إلى كلٍّ منها فور صدورها.",
+  "soon.1.h":"تقارير امتثال PDF موقّعة",
+  "soon.1.p":"تقرير PDF موقّع للمدققين، مربوط بالأطر التي تختارها.",
+  "soon.2.h":"مراقبة مجدولة",
+  "soon.2.p":"يعيد كاشِف فحص مواقعك وفق جدول، وينبّهك حين يتغيّر شيء.",
+  "soon.3.h":"لوحة مشتركة للفريق",
+  "soon.3.p":"مكان واحد يرى فيه فريقك النتائج ويفرزها معًا.",
+  "q10":"هل ستبقى النسخة المجانية مجانية؟",
+  "a10":"نعم. كل ما يفعله كاشِف اليوم يبقى مجانيًا ومفتوح المصدر برخصة MIT، ولن تنتقل أي ميزة مجانية الآن إلى خلف جدار دفع. وكل إصدار نُشر برخصة MIT يبقى MIT. لا تضيف الخطط المدفوعة إلا ترخيصًا وفاتورة ودعمًا ومزايا احترافية جديدة فور صدورها.",
   "latest":"أحدث إصدار"
 }
 };
@@ -1889,7 +2144,7 @@ ar: {
 (function () {
   "use strict";
   var root = document.documentElement;
-  var state = { lang: root.lang === "ar" ? "ar" : "en", theme: root.getAttribute("data-theme") === "light" ? "light" : "dark", suite: "python", shot: "dashboard", os: null, version: null };
+  var state = { lang: root.lang === "ar" ? "ar" : "en", theme: root.getAttribute("data-theme") === "light" ? "light" : "dark", suite: "python", shot: "dashboard", os: null, version: null, period: "yearly" };
   if (/^\d/.test(STAMPED_VERSION)) state.version = "v" + STAMPED_VERSION;
   var themeStored = false;
   try { var ts = localStorage.getItem("kashif-theme"); themeStored = ts === "light" || ts === "dark"; } catch (e) {}
@@ -2010,6 +2265,32 @@ ar: {
     state.os = DL[e.target.value] ? e.target.value : null; state.osManual = true; renderOS();
   });
 
+  /* ---------- pricing ---------- */
+  function money(n) { return "$" + (n % 1 ? n.toFixed(2) : String(n)); }
+  function payLink(plan) {
+    var u = PAY_LINKS[plan + "_" + state.period];
+    u = typeof u === "string" ? u.trim() : "";
+    return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
+  }
+  function renderPricing() {
+    document.querySelectorAll(".bill [data-period]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.period === state.period)); });
+    document.querySelectorAll(".plan[data-plan]").forEach(function (card) {
+      var plan = card.dataset.plan, amount = PRICES[plan][state.period];
+      card.querySelector(".amt").textContent = money(amount);
+      card.querySelector(".per").textContent = t("price.per." + state.period);
+      card.querySelector(".pnote").textContent = state.period === "yearly"
+        ? t("price.note.yearly").replace("{m}", "\u2066" + money(Math.round(amount / 12 * 100) / 100) + "\u2069") : t("price.note.monthly");
+      var url = payLink(plan), buy = card.querySelector(".buy"), soon = card.querySelector(".buy-soon");
+      buy.textContent = t("plan." + plan + ".buy." + state.period);
+      var sr = document.createElement("span"); sr.className = "sr"; sr.textContent = " " + t("price.newtab"); buy.appendChild(sr);
+      if (url) buy.href = url; else buy.removeAttribute("href");
+      buy.hidden = !url; soon.hidden = !!url;
+    });
+  }
+  document.querySelectorAll(".bill [data-period]").forEach(function (b) {
+    b.addEventListener("click", function () { state.period = b.dataset.period === "monthly" ? "monthly" : "yearly"; renderPricing(); });
+  });
+
   /* ---------- SEO & FAQ structured data ---------- */
   function renderHead() {
     document.title = t("title");
@@ -2025,7 +2306,7 @@ ar: {
     var ld = document.getElementById("ld-faq");
     if (ld) {
       var qs = [];
-      for (var i = 1; i <= 9; i++) qs.push({ "@type": "Question", "name": t("q" + i), "acceptedAnswer": { "@type": "Answer", "text": fill(t("a" + i)) } });
+      for (var i = 1; i <= 10; i++) qs.push({ "@type": "Question", "name": t("q" + i), "acceptedAnswer": { "@type": "Answer", "text": fill(t("a" + i)) } });
       ld.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", "inLanguage": state.lang, "mainEntity": qs });
     }
   }
@@ -2061,6 +2342,7 @@ ar: {
     renderShots();
     renderVersion();
     renderOS();
+    renderPricing();
     renderTheme();
   }
 
