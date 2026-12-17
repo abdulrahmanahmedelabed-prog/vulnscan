@@ -273,3 +273,15 @@ def test_license_module_never_opens_the_network():
     src = (ROOT / "vulnscan" / "license.py").read_text(encoding="utf-8")
     for word in ("urllib", "http.client", "socket", "requests"):
         assert word not in src
+
+
+def test_shipped_public_keys_are_valid_ed25519_points():
+    assert lic_mod.PUBLIC_KEYS, "Kashif ships at least one license key"
+    for k in lic_mod.PUBLIC_KEYS:
+        raw = base64.b64decode(k, validate=True)
+        assert len(raw) == 32 and ed25519._decompress(raw) is not None
+
+
+def test_shipped_key_rejects_a_license_signed_by_another_key():
+    with pytest.raises(lic_mod.LicenseError, match="signature"):
+        lic_mod.parse(text(make()))                       # signed with the test seed, not the real key

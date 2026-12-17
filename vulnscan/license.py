@@ -40,8 +40,10 @@ GRACE_DAYS = 7
 MAX_FILE_BYTES = 16 * 1024
 
 # Trusted license-signing public keys (raw 32-byte Ed25519 keys, base64). More than one allows rotating the key:
-# licenses signed by an older key stay valid while its public key is listed. Empty until the first key is issued.
-PUBLIC_KEYS: tuple[str, ...] = ()
+# licenses signed by an older key stay valid while its public key is listed.
+PUBLIC_KEYS: tuple[str, ...] = (
+    "oH57Oyj7aW29itj0qqdil0i92oUFhmPTtK/zPvJ8Tw8=",       # key 1, created 2026-12-17
+)
 
 _FIELDS = ("kashif_license", "id", "holder", "plan", "seats", "period", "issued", "expires")
 
