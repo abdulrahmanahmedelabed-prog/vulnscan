@@ -65,14 +65,15 @@ from a **local web UI** in English and Arabic.
   GitHub Code Scanning and the VS Code SARIF viewer), with stable fingerprints; plus DefectDojo, SonarQube,
   GitLab SAST, Code Climate, JUnit XML, CSV, Jira, GitHub Issues, AWS Security Hub (ASFF) and OCSF.
 
-## What's new in 1.6
+## What's new in 1.7
 
-- **Pro and Team plans** — Kashif stays free and MIT, with every feature it has today. The paid plans add a
-  commercial invoice, email support and early access to Pro features as they ship (signed PDF compliance reports,
-  scheduled site monitoring and a team dashboard are planned, not available yet). Plans and prices are on the website.
-- **Offline licenses** — `kashif license install | status | remove`. A license is a small JSON file signed with
-  Ed25519; Kashif checks it against the key it ships with and the local clock, never contacting a server, and keeps it
-  usable for 7 days after it expires.
+- **Signed PDF compliance report (Pro)** — with a Pro or Team license and the Kashif Pro package,
+  `--audit-report audit.pdf` writes the auditor report as a PDF in English or Arabic, signed with an Ed25519 key kept on
+  your machine. See [Signed PDF compliance report](#signed-pdf-compliance-report-pro).
+- **`kashif verify-report` (free)** — checks that a signed report has not changed since it was signed, and which key
+  signed it. No license needed.
+- **License** — Kashif is now under the GNU AGPL-3.0. Releases up to 1.6.0 were published under MIT and stay MIT.
+- **1.6** added the Pro and Team plans and offline licenses (`kashif license install | status | remove`).
 - **Earlier in 1.x** — 1.1 rebuilt the passive web scanner from scratch; 1.2 raised the Python Benchmark from 74.0% to
   90.2%; 1.3 added APX024 and a measured comparison with Bandit and Semgrep; 1.4 followed the paths inside APX024
   routines and raised the Python Benchmark to 93.1%; 1.5 measured JavaScript/TypeScript (CodeQL tests: 48.6% → 59.1%
@@ -265,7 +266,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.6.0`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.7.0`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -566,7 +567,7 @@ Kashif is developed by the Programming Department at the Islamic University of G
 
 ## License
 
-[MIT](LICENSE). Kashif and every feature it has today are free and stay free under MIT.
+[GNU AGPL-3.0](LICENSE). Kashif and every feature it has today are free and stay free and open source. If you change Kashif and offer it to others, including as a network service, you share your changes under the same license. Releases up to 1.6.0 were published under MIT and stay MIT.
 
 ### Pro and Team licenses
 
@@ -578,6 +579,19 @@ license or your code is sent anywhere. A license stays usable for 7 days after i
 kashif license install kashif.license   # verify and install it (into ~/.vulnscan/license.json)
 kashif license status                   # plan, holder, users, expiry
 kashif license remove
+```
+
+### Signed PDF compliance report (Pro)
+
+With a Pro or Team license and the Kashif Pro package, the auditor report can also be a signed PDF, in English or
+Arabic: cover with the risk score, the control matrix of each framework, and every finding with its evidence. Each
+report is signed with an Ed25519 key kept on your machine; its fingerprint is printed on the cover. Checking a
+signature is free and needs no license, so anyone you hand the report to can run `kashif verify-report`.
+
+```bash
+kashif . --audit-report audit.pdf --lang ar            # scan and write the signed PDF
+kashif compliance report.json -o audit.pdf             # from a saved JSON report
+kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # free: unchanged since signing, and by that key
 ```
 
 ---
@@ -621,13 +635,14 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 تشفير ضعيف وتعطيل TLS، إعدادات خطرة (debug، CORS، 0.0.0.0)، أمان الموبايل، أمان الحاويات و CI،
 سلامة الذاكرة في C، تسجيل بيانات حساسة، وملفات لا يجوز شحنها (.env، مفاتيح SSH، قواعد بيانات).
 
-### الجديد في 1.6
+### الجديد في 1.7
 
-- **خطتا Pro وTeam:** يبقى Kashif مجانيًا برخصة MIT بكل ميزاته الحالية. وتضيف الخطتان المدفوعتان فاتورة تجارية ودعمًا
-  بالبريد ووصولًا مبكرًا إلى ميزات Pro فور صدورها (تقارير امتثال PDF موقّعة، ومراقبة مجدولة للمواقع، ولوحة للفريق: مخطط
-  لها وغير متاحة بعد). الخطط والأسعار في الموقع.
-- **تراخيص تعمل دون اتصال:** ‏`kashif license install | status | remove`. الترخيص ملف JSON صغير موقّع بـ Ed25519؛ يتحقق
-  منه Kashif بالمفتاح المضمَّن فيه وبساعة الجهاز دون الاتصال بأي خادم، ويبقى صالحًا 7 أيام بعد انتهائه.
+- **تقرير امتثال PDF موقَّع (Pro):** مع ترخيص Pro أو Team وحزمة Kashif Pro يكتب `--audit-report audit.pdf` تقرير المدقق
+  ملف PDF بالعربية أو الإنجليزية، موقَّعًا بمفتاح Ed25519 محفوظ على جهازك. التفاصيل في قسم «تقرير امتثال PDF موقَّع».
+- **الأمر `kashif verify-report` (مجاني):** يتحقق من أن التقرير الموقَّع لم يتغيّر منذ توقيعه، ومن المفتاح الذي وقّعه. لا
+  يحتاج ترخيصًا.
+- **الرخصة:** صار Kashif برخصة GNU AGPL-3.0. الإصدارات حتى 1.6.0 نُشرت برخصة MIT وتبقى MIT.
+- **1.6** أضاف خطتَي Pro وTeam والتراخيص التي تعمل دون اتصال (`kashif license install | status | remove`).
 - **قبل ذلك في 1.x:** أعاد 1.1 بناء فاحص المواقع السلبي، ورفع 1.2 نتيجة Python في Benchmark من 74.0% إلى 90.2%، وأضاف
   1.3 القاعدة APX024 ومقارنة مقيسة مع Bandit وSemgrep، وتتبّع 1.4 المسارات داخل روتينات APX024 ورفع نتيجة Python إلى
   93.1%، وقاس 1.5 دقة JavaScript/TypeScript (اختبارات CodeQL: من 48.6% إلى 59.1%) وPHP (‏NIST SARD: من 6.0% إلى 45.4%)
@@ -1359,7 +1374,7 @@ git clone --depth 1 https://github.com/stivalet/PHP-Vulnerability-test-suite && 
 | يعمل دون إنترنت | ✅ (عدا OSV) | ✅ محليًا | ✅ | ❌ | ✅ CLI | ✅ | ✅ (بعد تنزيل DB) |
 | الاعتماديات | **صفر** (Python فقط) | ثنائي + قواعد | Java + DB | حساب Snyk | CodeQL CLI | pip | ثنائي Go |
 | العربية | ✅ عناوين وإصلاحات بالعربية | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| السعر | مجاني (MIT) | مجاني/مدفوع | Community/مدفوع | مجاني محدود/مدفوع | مجاني للمفتوح | مجاني | مجاني |
+| السعر | مجاني (AGPL-3.0) | مجاني/مدفوع | Community/مدفوع | مجاني محدود/مدفوع | مجاني للمفتوح | مجاني | مجاني |
 
 **أين يتفوق كاشِف؟** خفيف جدًا وبلا اعتماديات، يجمع تحليل تدفق البيانات في 12 لغة مع ملفات الإعداد والحاويات وCI
 والموبايل وOracle APEX في أداة واحدة، يقبل الأرشيفات وAPK مباشرة، واجهته وتقاريره بالعربية، ويقترح إصلاحات مُتحقَّقًا
@@ -1411,7 +1426,7 @@ python -m pytest -q
 
 ## الرخصة
 
-MIT. Kashif وكل ميزاته الحالية مجانية وتبقى مجانية برخصة MIT.
+GNU AGPL-3.0. Kashif وكل ميزاته الحالية مجانية وتبقى مجانية ومفتوحة المصدر. وإن عدّلت Kashif وقدّمته لغيرك، ولو خدمةً عبر الشبكة، تشارك تعديلاتك بالرخصة نفسها. والإصدارات حتى 1.6.0 نُشرت برخصة MIT وتبقى MIT.
 
 ### ترخيص Pro وTeam
 
@@ -1423,4 +1438,16 @@ MIT. Kashif وكل ميزاته الحالية مجانية وتبقى مجان�
 kashif license install kashif.license   # التحقق منه وتثبيته (في ~/.vulnscan/license.json)
 kashif license status                   # الخطة وصاحب الترخيص وعدد المستخدمين وتاريخ الانتهاء
 kashif license remove
+```
+
+### تقرير امتثال PDF موقَّع (Pro)
+
+مع ترخيص Pro أو Team وحزمة Kashif Pro يمكن أن يكون تقرير المدقق ملف PDF موقَّعًا بالعربية أو الإنجليزية: غلاف بدرجة الخطر،
+ومصفوفة الضوابط لكل إطار، وكل نتيجة مع دليلها. يُوقَّع كل تقرير بمفتاح Ed25519 محفوظ على جهازك، وتظهر بصمته على الغلاف.
+والتحقق من التوقيع مجاني ولا يحتاج ترخيصًا، فيستطيع كل من تسلّمه التقرير أن يشغّل `kashif verify-report`.
+
+```bash
+kashif . --audit-report audit.pdf --lang ar            # الفحص وكتابة تقرير PDF الموقَّع
+kashif compliance report.json -o audit.pdf             # من تقرير JSON محفوظ
+kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # مجاني: لم يتغيّر منذ توقيعه، وبذلك المفتاح
 ```

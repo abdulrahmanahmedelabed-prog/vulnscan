@@ -1,6 +1,6 @@
 """Kashif Pro and Team licenses: a signed file, checked offline.
 
-Kashif itself stays free and MIT. A license is for the paid plans (Pro, Team): it is a small JSON file signed by the
+Kashif itself stays free and open source (AGPL-3.0). A license is for the paid plans (Pro, Team): it is a small JSON file signed by the
 Kashif license key with Ed25519. Kashif checks the signature against the public keys below and the dates against the
 local clock; it never contacts a server, so a license works offline and nothing about it leaves the machine.
 

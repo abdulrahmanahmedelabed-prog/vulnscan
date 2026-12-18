@@ -29,7 +29,7 @@ class Kashif < Formula
   desc "Zero-dependency SAST with inter-procedural dataflow analysis for 12 languages"
   homepage "https://abdulrahmanahmedelabed-prog.github.io/vulnscan/"
   version "{version}"
-  license "MIT"
+  license "{license}"
 
   on_macos do
     on_arm do
@@ -73,7 +73,10 @@ def render(tag: str, sums_text: str) -> str:
         m = re.fullmatch(r"([0-9a-f]{64})\s+\*?(\S+)", line.strip())
         if m:
             sums[m.group(2)] = m.group(1)
-    values = {"repo": REPO, "version": tag[1:]}
+    major, minor, _ = (int(x) for x in tag[1:].split("."))
+    # Kashif is AGPL-3.0 from 1.7.0; releases up to 1.6.x were published under MIT and their formulas say so
+    license_id = "MIT" if (major, minor) <= (1, 6) else "AGPL-3.0-only"
+    values = {"repo": REPO, "version": tag[1:], "license": license_id}
     missing = []
     for key, names in ASSETS.items():
         name = next((n for n in names if n in sums), None)
