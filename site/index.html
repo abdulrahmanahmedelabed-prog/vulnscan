@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kashif (vulnscan) — Open-source SAST and passive web scanner</title>
-<meta name="description" content="Kashif is a free, open-source security scanner: dataflow SAST in 12 languages, Oracle APEX and Android apps, and a passive web scanner with 184 checks and Kashif, Observatory and TLS grades. Zero dependencies, runs locally, in English and Arabic.">
+<title>Kashif (vulnscan) — Oracle APEX and PL/SQL security scanner, SAST and passive web scanning</title>
+<meta name="description" content="Kashif is a free, open-source security scanner for Oracle APEX and PL/SQL that reads the export file offline, plus dataflow SAST in 12 languages, Android apps, and a passive web scanner with 184 checks and Kashif, Observatory and TLS grades. Zero dependencies, runs locally, in English and Arabic.">
 <script>
 /* Runs before first paint: pick language (?lang= > saved > browser) and theme (saved > system) so nothing flashes. */
 (function () {
@@ -27,7 +27,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kashif">
-<meta property="og:title" content="Kashif (vulnscan) — Open-source SAST and passive web scanner">
+<meta property="og:title" content="Kashif (vulnscan) — Oracle APEX and PL/SQL security scanner, SAST and passive web scanning">
 <meta property="og:description" content="Dataflow SAST in 12 languages, Oracle APEX and Android apps, plus a passive web scanner with 184 checks. Zero dependencies, runs locally, in English and Arabic.">
 <meta property="og:url" content="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/">
 <meta property="og:image" content="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/img/og-en.png">
@@ -37,7 +37,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ar_AR">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Kashif (vulnscan) — Open-source SAST and passive web scanner">
+<meta name="twitter:title" content="Kashif (vulnscan) — Oracle APEX and PL/SQL security scanner, SAST and passive web scanning">
 <meta name="twitter:description" content="Dataflow SAST in 12 languages, Oracle APEX and Android apps, plus a passive web scanner with 184 checks. Zero dependencies, runs locally, in English and Arabic.">
 <meta name="twitter:image" content="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/img/og-en.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -614,7 +614,7 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
   .links{gap:14px}
   .links a{font-size:14px}
 }
-@media(max-width:1080px){
+@media(max-width:1140px){
   .links{display:none}
   .menu-btn{display:grid}
   .links.open{display:flex;position:absolute;top:64px;inset-inline:0;flex-direction:column;gap:0;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 24px 16px;box-shadow:var(--shadow-lg)}
@@ -720,8 +720,9 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
     <a class="brand" href="#main"><img src="logo.svg" alt="" width="30" height="30"><span data-i18n="brand">Kashif</span><small>vulnscan</small></a>
     <nav aria-label="Primary" data-i18n-attr="aria-label:nav.label">
       <div class="links" id="nav-links">
+        <a href="#apex" class="hot" data-i18n="nav.apex">APEX</a>
         <a href="#how" data-i18n="nav.code">Code</a>
-        <a href="#web" class="hot" data-i18n="nav.web">Web scanning</a>
+        <a href="#web" data-i18n="nav.web">Web scanning</a>
         <a href="#product" data-i18n="nav.product">Product</a>
         <a href="#ci" data-i18n="nav.ci">CI/CD</a>
         <a href="#accuracy" data-i18n="nav.accuracy">Accuracy</a>
@@ -747,12 +748,12 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <a class="vbadge rel-link" href="changelog.html"><span class="ver">v__VERSION__</span><span data-i18n="hero.notes">New: the passive web scanner, rebuilt</span><svg class="ic flip" aria-hidden="true" style="width:15px;height:15px"><use href="#i-arrow"/></svg></a>
-      <h1 id="hero-h" data-i18n-html="hero.h1">From source to sink, <span class="grad">from code to site.</span></h1>
-      <p class="lead" data-i18n="hero.lead">Kashif is a free, open-source security scanner. Its dataflow engine follows untrusted input through 12 languages and shows the path behind every dataflow finding. Its passive web scanner reads a site you are authorized to test the way a browser does, and judges it against 184 checks. No dependencies, no account, no telemetry: it runs on your machine, in English and Arabic.</p>
+      <a class="vbadge rel-link" href="changelog.html"><span class="ver">v__VERSION__</span><span data-i18n="hero.notes">Oracle APEX and PL/SQL security, offline</span><svg class="ic flip" aria-hidden="true" style="width:15px;height:15px"><use href="#i-arrow"/></svg></a>
+      <h1 id="hero-h" data-i18n-html="hero.h1">Security for Oracle APEX, <span class="grad">straight from the export file.</span></h1>
+      <p class="lead" data-i18n="hero.lead">Kashif reads your APEX application export and PL/SQL packages offline, with no database connection, and follows user input from page items to dynamic SQL, the page and the AI features of APEX 24. It checks the application's security settings, runs in CI on every commit, and explains every finding in English or Arabic. Free and open source.</p>
       <div class="cta">
         <a class="btn primary lg" id="cta-dl" href="#download"><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg><span id="cta-dl-txt" data-i18n="cta.download">Download Kashif</span></a>
-        <a class="btn lg" href="#web"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="cta.web">How the web scan works</span></a>
+        <a class="btn lg" href="#apex"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><span data-i18n="cta.apex">See the APEX checks</span></a>
       </div>
       <div class="os-pick">
         <label for="os-select" data-i18n="os.label">Platform:</label>
@@ -777,27 +778,29 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
         <div class="cbar">
           <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <div class="ctabs" role="tablist" aria-label="Example scans" data-i18n-attr="aria-label:con.label" id="con-tabs">
-            <button type="button" role="tab" id="con-tab-code" aria-controls="con-code" aria-selected="true" tabindex="0"><svg class="ic" aria-hidden="true"><use href="#i-flow"/></svg><span data-i18n="con.code">Code</span></button>
+            <button type="button" role="tab" id="con-tab-code" aria-controls="con-code" aria-selected="true" tabindex="0"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><span data-i18n="con.code">APEX</span></button>
             <button type="button" role="tab" id="con-tab-web" aria-controls="con-web" aria-selected="false" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="con.web">Website</span></button>
           </div>
         </div>
-<pre id="con-code" role="tabpanel" aria-labelledby="con-tab-code" tabindex="0"><span class="pr">$ </span><span class="cmd">kashif ./demo-app --no-deps --lang en</span>
-<span class="hd">Kashif — ./demo-app</span>  <span class="dim">(1 file scanned, 2 findings)</span>
+<pre id="con-code" role="tabpanel" aria-labelledby="con-tab-code" tabindex="0"><span class="pr">$ </span><span class="cmd">kashif ./orders-app --no-deps --lang en</span>
+<span class="hd">Kashif — ./orders-app</span>  <span class="dim">(1 file scanned, 2 findings)</span>
 
-<span class="crit">━━ CRITICAL (1) ━━</span>
-  <i class="sq crit"></i><span class="rule">DF002</span> <span class="cwe">[CWE-78]</span> Tainted data reaches a shell command
-     <span class="dim">app.py:10</span>
-     ▸ Source: request.args
-     → Do not build OS commands from input; use an
-       argument list without a shell and validate it.
-       <span class="ok">1.</span> app.py:8   host = request.args
-       <span class="cy">2.</span> app.py:9   cmd = …
-       <span class="crit">3.</span> app.py:10  Sink: os.system
-<span class="inf">━━ INFO (1) ━━</span>
-  <i class="sq inf"></i><span class="rule">vql/entry-point-without-auth</span> <span class="cwe">[CWE-306]</span>
-     Routed entry point without an authentication
-     decorator
-     <span class="dim">app.py:7</span></pre>
+<span class="high">━━ HIGH (1) ━━</span>
+  <i class="sq high"></i><span class="rule">DF004</span> <span class="cwe">[CWE-89]</span> Tainted data reaches dynamic SQL
+     <span class="dim">orders_api.pkb:7</span>
+     ▸ Source: :P10_STATUS
+     → Use bind variables (USING :x) instead of
+       concatenation, and apply DBMS_ASSERT to table
+       and column names.
+       <span class="ok">1.</span> orders_api.pkb:6  l_sql = :P10_STATUS
+       <span class="crit">2.</span> orders_api.pkb:7  Sink: dynamic SQL
+<span class="med">━━ MEDIUM (1) ━━</span>
+  <i class="sq med"></i><span class="rule">DF013</span> <span class="cwe">[CWE-79]</span> Tainted data written to the page
+     without escaping
+     <span class="dim">orders_api.pkb:12</span>
+     ▸ Source: :P10_NOTE
+     → Escape the output with apex_escape.html or
+       htf.escape_sc before htp.p.</pre>
 <pre id="con-web" role="tabpanel" aria-labelledby="con-tab-web" tabindex="0" hidden><span class="pr">$ </span><span class="cmd">kashif http://127.0.0.1:8931/ --authorized --lang en</span>
 <span class="hd">Kashif — http://127.0.0.1:8931/</span>
   <span class="dim">(1 page scanned · 6 requests, 16 findings)</span>
@@ -824,28 +827,47 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
      → Upgrade jQuery to 3.5.0 or later.
 <span class="dim">  … 1 more MEDIUM, 6 LOW and 6 INFO findings</span></pre>
       </div>
-      <p class="console-cap" data-i18n="con.cap">Real output, abridged: an 11-line Flask app, and a deliberately weak test page served on localhost.</p>
+      <p class="console-cap" data-i18n="con.cap">Real output, abridged: a 15-line PL/SQL package of an APEX app, and a deliberately weak test page served on localhost.</p>
     </div>
   </div>
 </section>
 
 <div class="proof" role="region" aria-label="Key facts" data-i18n-attr="aria-label:proof.label">
   <ul>
+    <li class="hi"><b>24</b><span data-i18n="proof.apex">Oracle APEX security rules</span></li>
     <li><b class="ltr"><span data-bench-suite="python">93.1</span>%</b><span data-i18n="proof.py">OWASP Benchmark score, Python</span></li>
     <li><b class="ltr"><span data-bench-suite="java">98.3</span>%</b><span data-i18n="proof.java">OWASP Benchmark score, Java</span></li>
-    <li class="hi"><b>184</b><span data-i18n="proof.web">passive web checks</span></li>
+    <li><b>184</b><span data-i18n="proof.web">passive web checks</span></li>
     <li><b>12</b><span data-i18n="proof.langs">languages with dataflow analysis</span></li>
     <li><b>0</b><span data-i18n="proof.deps">runtime dependencies</span></li>
     <li><b class="ltr">EN · ع</b><span data-i18n="proof.i18n">interface, command line and reports</span></li>
   </ul>
 </div>
 
-<section id="lenses" aria-labelledby="lens-h">
+<section id="apex" aria-labelledby="apex-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow" data-i18n="apex.eyebrow">Built for Oracle APEX</span>
+      <h2 id="apex-h" data-i18n="apex.h2">Your APEX application, checked before it reaches production.</h2>
+      <p data-i18n="apex.sub">Kashif reads the APEX export (SQL or the readable YAML) and your PL/SQL packages as files. Nothing is installed in the database and no database account is needed, so a security team can check an application without touching the production instance.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="ibox"><svg class="ic" aria-hidden="true"><use href="#i-flow"/></svg></div><h3 data-i18n="apex.1.h">Page items to dynamic SQL</h3><p data-i18n="apex.1.p">Follows :P1_X, v('P1_X'), apex_application.g_x01 and plug-in values through PL/SQL packages to EXECUTE IMMEDIATE, OPEN FOR, DBMS_SQL, apex_exec and htp.p, and shows the path.</p></div>
+      <div class="card"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></div><h3 data-i18n="apex.2.h">Security settings of the application</h3><p data-i18n="apex.2.p">24 APEX rules in the spirit of APEX Advisor and APEX-SERT: authorization on pages and processes, session state protection, HTML escaping, public pages, and PL/SQL routines that skip the authorization check their siblings make.</p></div>
+      <div class="card"><div class="ibox"><svg class="ic" aria-hidden="true"><use href="#i-term"/></svg></div><h3 data-i18n="apex.3.h">The AI features of APEX 24</h3><p data-i18n="apex.3.p">User input that reaches the prompts of apex_ai, Select AI (dbms_cloud_ai) or dbms_vector_chain, and model output that is executed as SQL or code.</p></div>
+      <div class="card"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></div><h3 data-i18n="apex.4.h">A gate on every commit</h3><p data-i18n="apex.4.p">Put the export in git and Kashif runs in GitHub Actions, GitLab or any CI, failing the build at the severity you choose.</p></div>
+      <div class="card"><div class="ibox"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg></div><h3 data-i18n="apex.5.h">Evidence for your auditors</h3><p data-i18n="apex.5.p">Every finding mapped to OWASP, ASVS, PCI DSS, ISO 27001 and six more frameworks, in an auditor report in English or Arabic.</p></div>
+      <div class="card"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></div><h3 data-i18n="apex.6.h">The running application too</h3><p data-i18n="apex.6.p">The passive web scanner recognizes APEX and crawls its pages to check headers, cookies and TLS of the deployed application, without attacking it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="lenses" class="alt" aria-labelledby="lens-h">
   <div class="wrap">
     <div class="sec-head center">
-      <span class="eyebrow" data-i18n="lens.eyebrow">One tool, two scanners</span>
-      <h2 id="lens-h" data-i18n="lens.h2">Static analysis for the code you write. Passive checks for the site you ship.</h2>
-      <p data-i18n="lens.sub">Each one finds what the other cannot see. Both run from the same program and UI, with the same report formats and CI exit codes.</p>
+      <span class="eyebrow" data-i18n="lens.eyebrow">One program instead of three</span>
+      <h2 id="lens-h" data-i18n="lens.h2">Your APEX code, your other code, your Android app and your website.</h2>
+      <p data-i18n="lens.sub">The same engine that checks APEX also checks Java, Python, JavaScript and eight more languages, Android APKs and the sites you publish: one program, one report format and one CI gate, not three tools to buy and learn.</p>
     </div>
     <div class="lenses">
       <article class="lens lcode" aria-labelledby="lens-code-h">
@@ -1562,14 +1584,14 @@ const CAT = {
 
 const I18N = {
 en: {
-  "title":"Kashif (vulnscan) — Open-source SAST and passive web scanner",
-  "desc":"Kashif is a free, open-source security scanner: dataflow SAST in 12 languages, Oracle APEX and Android apps, and a passive web scanner with 184 checks and Kashif, Observatory and TLS grades. Zero dependencies, runs locally, in English and Arabic.",
+  "title":"Kashif (vulnscan) — Oracle APEX and PL/SQL security scanner, SAST and passive web scanning",
+  "desc":"Kashif is a free, open-source security scanner for Oracle APEX and PL/SQL that reads the export file offline, plus dataflow SAST in 12 languages, Android apps, and a passive web scanner with 184 checks and Kashif, Observatory and TLS grades. Zero dependencies, runs locally, in English and Arabic.",
   "skip":"Skip to content","brand":"Kashif","gh.sr":"Kashif on GitHub",
   "nav.label":"Primary","nav.menu":"Menu","lang.label":"Language","theme.toLight":"Switch to light theme","theme.toDark":"Switch to dark theme",
   "nav.product":"Product","nav.accuracy":"Accuracy","nav.ci":"CI/CD","nav.compare":"Compare","nav.faq":"FAQ","nav.features":"Features","nav.download":"Download",
-  "hero.notes":"New: the passive web scanner, rebuilt",
-  "hero.h1":"From source to sink, <span class=\"grad\">from code to site.</span>",
-  "hero.lead":"Kashif is a free, open-source security scanner. Its dataflow engine follows untrusted input through 12 languages and shows the path behind every dataflow finding. Its passive web scanner reads a site you are authorized to test the way a browser does, and judges it against 184 checks. No dependencies, no account, no telemetry: it runs on your machine, in English and Arabic.",
+  "hero.notes":"Oracle APEX and PL/SQL security, offline","apex.eyebrow":"Built for Oracle APEX","apex.h2":"Your APEX application, checked before it reaches production.","apex.sub":"Kashif reads the APEX export (SQL or the readable YAML) and your PL/SQL packages as files. Nothing is installed in the database and no database account is needed, so a security team can check an application without touching the production instance.","apex.1.h":"Page items to dynamic SQL","apex.1.p":"Follows :P1_X, v('P1_X'), apex_application.g_x01 and plug-in values through PL/SQL packages to EXECUTE IMMEDIATE, OPEN FOR, DBMS_SQL, apex_exec and htp.p, and shows the path.","apex.2.h":"Security settings of the application","apex.2.p":"24 APEX rules in the spirit of APEX Advisor and APEX-SERT: authorization on pages and processes, session state protection, HTML escaping, public pages, and PL/SQL routines that skip the authorization check their siblings make.","apex.3.h":"The AI features of APEX 24","apex.3.p":"User input that reaches the prompts of apex_ai, Select AI (dbms_cloud_ai) or dbms_vector_chain, and model output that is executed as SQL or code.","apex.4.h":"A gate on every commit","apex.4.p":"Put the export in git and Kashif runs in GitHub Actions, GitLab or any CI, failing the build at the severity you choose.","apex.5.h":"Evidence for your auditors","apex.5.p":"Every finding mapped to OWASP, ASVS, PCI DSS, ISO 27001 and six more frameworks, in an auditor report in English or Arabic.","apex.6.h":"The running application too","apex.6.p":"The passive web scanner recognizes APEX and crawls its pages to check headers, cookies and TLS of the deployed application, without attacking it.","cta.apex":"See the APEX checks","nav.apex":"APEX","proof.apex":"Oracle APEX security rules",
+  "hero.h1":"Security for Oracle APEX, <span class=\"grad\">straight from the export file.</span>",
+  "hero.lead":"Kashif reads your APEX application export and PL/SQL packages offline, with no database connection, and follows user input from page items to dynamic SQL, the page and the AI features of APEX 24. It checks the application's security settings, runs in CI on every commit, and explains every finding in English or Arabic. Free and open source.",
   "cta.download":"Download Kashif","cta.dlfor":"Download for {os}",
   "os.label":"Platform:","os.win":"Windows (x64)","os.linux":"Linux (x86-64)","os.mac-arm":"macOS (Apple Silicon)","os.mac-x64":"macOS (Intel)","os.all":"All downloads and pip",
   "os.short.win":"Windows","os.short.linux":"Linux","os.short.mac-arm":"macOS (Apple Silicon)","os.short.mac-x64":"Intel Mac",
@@ -1697,14 +1719,14 @@ en: {
   "nav.web":"Web scanning",
   "cta.web":"How the web scan works",
   "con.label":"Example scans",
-  "con.code":"Code",
+  "con.code":"APEX",
   "con.web":"Website",
-  "con.cap":"Real output, abridged: an 11-line Flask app, and a deliberately weak test page served on localhost.",
+  "con.cap":"Real output, abridged: a 15-line PL/SQL package of an APEX app, and a deliberately weak test page served on localhost.",
   "proof.web":"passive web checks",
   "proof.i18n":"interface, command line and reports",
-  "lens.eyebrow":"One tool, two scanners",
-  "lens.h2":"Static analysis for the code you write. Passive checks for the site you ship.",
-  "lens.sub":"Each one finds what the other cannot see. Both run from the same program and UI, with the same report formats and CI exit codes.",
+  "lens.eyebrow":"One program instead of three",
+  "lens.h2":"Your APEX code, your other code, your Android app and your website.",
+  "lens.sub":"The same engine that checks APEX also checks Java, Python, JavaScript and eight more languages, Android APKs and the sites you publish: one program, one report format and one CI gate, not three tools to buy and learn.",
   "lens.code.tag":"Code · SAST",
   "lens.code.h":"Follows untrusted input to the dangerous call",
   "lens.code.1":"Dataflow analysis in 12 languages, plus Oracle APEX and Android apps",
@@ -1853,14 +1875,14 @@ en: {
   "latest":"latest"
 },
 ar: {
-  "title":"كاشِف (vulnscan) — فاحص أمني مفتوح المصدر للكود والمواقع",
-  "desc":"كاشِف فاحص أمني مجاني ومفتوح المصدر: تحليل ساكن بتتبّع تدفق البيانات في 12 لغة وOracle APEX وتطبيقات أندرويد، وفاحص مواقع سلبي بـ 184 فحصًا ودرجات كاشِف وObservatory وTLS. بلا اعتماديات، يعمل محليًا، بالعربية والإنجليزية.",
+  "title":"كاشِف (vulnscan) — فاحص أمان Oracle APEX وPL/SQL والكود والمواقع",
+  "desc":"كاشِف فاحص أمني مجاني ومفتوح المصدر لـ Oracle APEX وPL/SQL يقرأ ملف التصدير دون اتصال، مع تحليل ساكن بتتبّع تدفق البيانات في 12 لغة وتطبيقات أندرويد، وفاحص مواقع سلبي بـ 184 فحصًا ودرجات كاشِف وObservatory وTLS. بلا اعتماديات، يعمل محليًا، بالعربية والإنجليزية.",
   "skip":"تخطَّ إلى المحتوى","brand":"كاشِف","gh.sr":"كاشِف على GitHub",
   "nav.label":"التنقّل الرئيسي","nav.menu":"القائمة","lang.label":"اللغة","theme.toLight":"التبديل إلى الوضع الفاتح","theme.toDark":"التبديل إلى الوضع الداكن",
   "nav.product":"المنتج","nav.accuracy":"الدقة","nav.ci":"التكامل المستمر","nav.compare":"المقارنة","nav.faq":"الأسئلة الشائعة","nav.features":"المزايا","nav.download":"التحميل",
-  "hero.notes":"الجديد: فاحص المواقع السلبي بُني من جديد",
-  "hero.h1":"من المصدر إلى نقطة الخطر، <span class=\"grad\">ومن الكود إلى الموقع.</span>",
-  "hero.lead":"كاشِف فاحص أمني مجاني ومفتوح المصدر. يتتبّع محرّك تدفق البيانات فيه المدخلات غير الموثوقة في 12 لغة، ويعرض المسار خلف كل نتيجة لتحليل التدفق. ويقرأ فاحص المواقع السلبي موقعًا مصرَّحًا لك باختباره كما يقرؤه المتصفح، ويحكم عليه بـ 184 فحصًا. بلا اعتماديات ولا حساب ولا قياس للاستخدام: يعمل على جهازك، بالعربية والإنجليزية.",
+  "hero.notes":"أمن Oracle APEX وPL/SQL، دون اتصال","apex.eyebrow":"مصمَّم لـ Oracle APEX","apex.h2":"تطبيق APEX الخاص بك، مفحوصًا قبل أن يصل إلى الإنتاج.","apex.sub":"يقرأ كاشِف ملف تصدير APEX (بصيغة SQL أو YAML المقروءة) وحزم PL/SQL كملفات. لا يُثبَّت شيء في قاعدة البيانات ولا يلزم حساب عليها، فيستطيع فريق الأمان فحص التطبيق دون المساس بنسخة الإنتاج.","apex.1.h":"من عناصر الصفحة إلى SQL الديناميكي","apex.1.p":"يتتبّع :P1_X وv('P1_X') وapex_application.g_x01 وقيم الإضافات عبر حزم PL/SQL حتى EXECUTE IMMEDIATE وOPEN FOR وDBMS_SQL وapex_exec وhtp.p، ويعرض المسار.","apex.2.h":"إعدادات أمان التطبيق","apex.2.p":"24 قاعدة لـ APEX على نهج APEX Advisor وAPEX-SERT: الصلاحيات على الصفحات والعمليات، وحماية حالة الجلسة، وتهريب HTML، والصفحات العامة، وروتينات PL/SQL التي تتخطى فحص الصلاحية الذي تجريه شقيقاتها.","apex.3.h":"ميزات الذكاء الاصطناعي في APEX 24","apex.3.p":"مدخلات المستخدم التي تصل إلى تعليمات apex_ai أو Select AI (dbms_cloud_ai) أو dbms_vector_chain، ومخرجات النموذج التي تُنفَّذ كـ SQL أو كود.","apex.4.h":"بوابة مع كل إيداع","apex.4.p":"ضع ملف التصدير في git، فيعمل كاشِف في GitHub Actions أو GitLab أو أي CI، ويُفشل البناء عند الخطورة التي تحددها.","apex.5.h":"أدلة لمدققيك","apex.5.p":"كل نتيجة مربوطة بـ OWASP وASVS وPCI DSS وISO 27001 وستة أطر أخرى، في تقرير للمدقق بالعربية أو الإنجليزية.","apex.6.h":"والتطبيق المنشور أيضًا","apex.6.p":"يتعرّف فاحص المواقع السلبي على APEX ويزحف على صفحاته ليفحص الترويسات والكوكيز وTLS في التطبيق المنشور، دون أن يهاجمه.","cta.apex":"اطّلع على فحوص APEX","nav.apex":"APEX","proof.apex":"قاعدة أمان لـ Oracle APEX",
+  "hero.h1":"أمن تطبيقات Oracle APEX، <span class=\"grad\">من ملف التصدير مباشرة.</span>",
+  "hero.lead":"يقرأ كاشِف ملف تصدير تطبيق APEX وحزم PL/SQL دون اتصال وبلا حساب على قاعدة البيانات، ويتتبّع مدخلات المستخدم من عناصر الصفحة إلى SQL الديناميكي والصفحة وميزات الذكاء الاصطناعي في APEX 24. يفحص إعدادات أمان التطبيق، ويعمل في CI مع كل إيداع، ويشرح كل نتيجة بالعربية أو الإنجليزية. مجاني ومفتوح المصدر.",
   "cta.download":"حمّل كاشِف","cta.dlfor":"حمّل لنظام {os}",
   "os.label":"النظام:","os.win":"ويندوز (x64)","os.linux":"لينكس (x86-64)","os.mac-arm":"macOS ‏(Apple Silicon)","os.mac-x64":"macOS ‏(Intel)","os.all":"كل التنزيلات وpip",
   "os.short.win":"ويندوز","os.short.linux":"لينكس","os.short.mac-arm":"macOS ‏(Apple Silicon)","os.short.mac-x64":"Mac بمعالج Intel",
@@ -1988,14 +2010,14 @@ ar: {
   "nav.web":"فحص المواقع",
   "cta.web":"كيف يعمل فحص المواقع",
   "con.label":"أمثلة على الفحص",
-  "con.code":"الكود",
+  "con.code":"APEX",
   "con.web":"الموقع",
-  "con.cap":"مخرجات حقيقية مختصرة (بالإنجليزية): تطبيق Flask من 11 سطرًا، وصفحة اختبار ضعيفة عمدًا على خادم محلي (localhost).",
+  "con.cap":"مخرجات حقيقية مختصرة (بالإنجليزية): حزمة PL/SQL من 15 سطرًا في تطبيق APEX، وصفحة اختبار ضعيفة عمدًا على خادم محلي (localhost).",
   "proof.web":"فحصًا سلبيًا للمواقع",
   "proof.i18n":"الواجهة وسطر الأوامر والتقارير",
-  "lens.eyebrow":"أداة واحدة وفاحصان",
-  "lens.h2":"تحليل ساكن للكود الذي تكتبه، وفحص سلبي للموقع الذي تنشره.",
-  "lens.sub":"يجد كلٌّ منهما ما لا يراه الآخر، ويعملان من البرنامج نفسه والواجهة نفسها، بصيغ التقارير نفسها ورموز الخروج نفسها في CI.",
+  "lens.eyebrow":"برنامج واحد بدل ثلاثة",
+  "lens.h2":"كود APEX، وباقي كودك، وتطبيق أندرويد، وموقعك.",
+  "lens.sub":"المحرّك الذي يفحص APEX يفحص أيضًا Java وPython وJavaScript وثماني لغات أخرى، وتطبيقات أندرويد APK، والمواقع التي تنشرها: برنامج واحد وصيغة تقارير واحدة وبوابة CI واحدة، بدل ثلاث أدوات تشتريها وتتعلّمها.",
   "lens.code.tag":"الكود · SAST",
   "lens.code.h":"يتتبّع المُدخل غير الموثوق حتى الاستدعاء الخطِر",
   "lens.code.1":"تحليل تدفق البيانات في 12 لغة، ومعها Oracle APEX وتطبيقات أندرويد",
