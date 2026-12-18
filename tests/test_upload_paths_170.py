@@ -1,5 +1,4 @@
 """1.7.0: an uploaded file name can never place the file outside the upload folder."""
-import pathlib
 
 import pytest
 

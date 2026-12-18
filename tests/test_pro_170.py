@@ -16,7 +16,6 @@ def _sign(msg: bytes) -> tuple[bytes, bytes]:
     """Test-only Ed25519 signer built on the verifier's internals (RFC 8032)."""
     h = hashlib.sha512(SEED).digest()
     a = (int.from_bytes(h[:32], "little") & ((1 << 254) - 8)) | (1 << 254)
-    enc = ed25519._encode if hasattr(ed25519, "_encode") else None
     pub = _enc(ed25519._mul(a, ed25519._G))
     r = int.from_bytes(hashlib.sha512(h[32:] + msg).digest(), "little") % ed25519._L
     big_r = _enc(ed25519._mul(r, ed25519._G))
