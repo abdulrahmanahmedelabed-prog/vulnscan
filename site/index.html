@@ -1355,7 +1355,7 @@ gh attestation verify kashif-linux-x86_64 \
         <p class="plan-for" data-i18n="plan.ent.for">For organizations that need more than a license.</p>
         <div class="price"><b class="word" data-i18n="plan.ent.price">Custom</b></div>
         <p class="pnote" data-i18n="plan.ent.note">Priced for your organization.</p>
-        <a class="btn" href="https://github.com/abdulrahmanahmedelabed-prog/vulnscan/issues/new?title=Enterprise%20inquiry" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-gh"/></svg><span data-i18n="plan.ent.btn">Contact us</span></a>
+        <a class="btn" id="ent-mail" href="mailto:public@iugaza.edu.ps?subject=Kashif%20Enterprise"><span data-i18n="plan.ent.btn">Contact us</span></a>
         <ul class="ticks">
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.1">Help deploying on premises</span></li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.ent.2">Custom rules for Oracle APEX and PL/SQL</span></li>
@@ -1364,6 +1364,7 @@ gh attestation verify kashif-linux-x86_64 \
         </ul>
       </article>
     </div>
+    <p class="pay-note" id="pay-mail-note"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg><span><span data-i18n="price.mail">Online payment is not open yet. To buy a license now, email</span> <a class="ltr" href="mailto:public@iugaza.edu.ps?subject=Kashif%20license">public@iugaza.edu.ps</a></span></p>
     <p class="pay-note"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="price.pay">Payments are processed by Payoneer. After payment you receive your license file by email within one business day. Licenses are checked offline: Kashif never contacts a server to verify them.</span></p>
     <div class="card soon-card">
       <div class="kicker"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></div><div><h3 data-i18n="soon.h">Planned Pro features</h3><p data-i18n="soon.p">Not available yet. Pro and Team licenses get early access to each one as it ships.</p></div></div>
@@ -1551,6 +1552,7 @@ const DL = {
    stays disabled and reads "Coming soon"; nothing else needs to change.
    ====================================================================== */
 const PAY_LINKS = {pro_monthly:"", pro_yearly:"", team_monthly:"", team_yearly:""};
+const CONTACT_EMAIL = "public@iugaza.edu.ps";  // used while a payment link is empty
 const PRICES = {pro: {monthly: 5, yearly: 50}, team: {monthly: 12, yearly: 120}};  // USD
 
 const CAT = {
@@ -1801,6 +1803,7 @@ en: {
   "price.soon":"Coming soon",
   "price.pay":"Payments are processed by Payoneer. After payment you receive your license file by email within one business day. Licenses are checked offline: Kashif never contacts a server to verify them.",
   "price.newtab":"(opens Payoneer in a new tab)",
+  "price.mail":"Online payment is not open yet. To buy a license now, email",
   "plan.free":"Free",
   "plan.free.for":"For everyone: individuals, teams and companies.",
   "plan.free.per":"forever",
@@ -2091,6 +2094,7 @@ ar: {
   "price.soon":"قريبًا",
   "price.pay":"تتم معالجة المدفوعات عبر Payoneer. بعد الدفع يصلك ملف الترخيص بالبريد الإلكتروني خلال يوم عمل واحد. تعمل التراخيص دون اتصال بالإنترنت، ولا يتصل كاشِف بأي خادم للتحقق منها.",
   "price.newtab":"(تفتح صفحة Payoneer في لسان جديد)",
+  "price.mail":"الدفع الإلكتروني لم يُفتح بعد. لشراء ترخيص الآن راسلنا على",
   "plan.free":"المجانية",
   "plan.free.for":"للجميع: أفرادًا وفرقًا وشركات.",
   "plan.free.per":"للأبد",
@@ -2282,10 +2286,17 @@ ar: {
         ? t("price.note.yearly").replace("{m}", "\u2066" + money(Math.round(amount / 12 * 100) / 100) + "\u2069") : t("price.note.monthly");
       var url = payLink(plan), buy = card.querySelector(".buy"), soon = card.querySelector(".buy-soon");
       buy.textContent = t("plan." + plan + ".buy." + state.period);
-      var sr = document.createElement("span"); sr.className = "sr"; sr.textContent = " " + t("price.newtab"); buy.appendChild(sr);
-      if (url) buy.href = url; else buy.removeAttribute("href");
-      buy.hidden = !url; soon.hidden = !!url;
+      if (url) {
+        var sr = document.createElement("span"); sr.className = "sr"; sr.textContent = " " + t("price.newtab"); buy.appendChild(sr);
+        buy.href = url; buy.target = "_blank"; buy.rel = "noopener";
+      } else {
+        buy.href = "mailto:" + CONTACT_EMAIL + "?subject=" + encodeURIComponent("Kashif " + plan + " " + state.period + " license");
+        buy.removeAttribute("target"); buy.removeAttribute("rel");
+      }
+      buy.hidden = false; soon.hidden = true;
     });
+    var anyLink = ["pro", "team"].some(function (p) { return ["monthly", "yearly"].some(function (q) { return /^https:\/\//i.test((PAY_LINKS[p + "_" + q] || "").trim()); }); });
+    document.getElementById("pay-mail-note").hidden = anyLink;
   }
   document.querySelectorAll(".bill [data-period]").forEach(function (b) {
     b.addEventListener("click", function () { state.period = b.dataset.period === "monthly" ? "monthly" : "yearly"; renderPricing(); });
