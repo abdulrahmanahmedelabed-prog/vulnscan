@@ -30,11 +30,17 @@ class ProUnavailable(Exception):
 
 
 def _require_license() -> "_license.License":
-    try:
-        lic = _license.current()
-    except _license.LicenseError as e:
-        raise ProUnavailable("bad-license", f"the installed license is not valid: {e.en}",
-                             f"الترخيص المثبّت غير صالح: {e.ar}") from None
+    path = _license.license_path()
+    lic = None
+    if path.exists():
+        try:
+            lic = _license.parse(_license._read(path))
+        except _license.LicenseError as e:
+            raise ProUnavailable("bad-license", f"the installed license is not valid: {str(e)}",
+                                 f"الترخيص المثبّت غير صالح: {e.ar}") from None
+        except OSError as e:
+            raise ProUnavailable("bad-license", f"cannot read the installed license: {e}",
+                                 f"تعذّرت قراءة الترخيص المثبّت: {e}") from None
     if lic is None:
         raise ProUnavailable(
             "no-license",

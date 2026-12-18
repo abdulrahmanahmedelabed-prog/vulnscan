@@ -550,6 +550,7 @@ html[lang="ar"] .price b.word{letter-spacing:0}
 .soon-list svg{width:18px;height:18px;margin-top:3px;color:var(--cyan-ink)}
 .soon-list b{color:var(--text);font-weight:600;font-size:15px}
 .soon-list span{grid-column:2;color:var(--muted);font-size:14px}
+.soon-list .pill.now{color:var(--ok);border-color:currentColor;background:transparent}
 .soon-list .pill{justify-self:start;font-size:11.5px;font-weight:700;color:var(--cyan-ink);background:var(--tint2);border:1px solid var(--tint2-bd);border-radius:999px;padding:0 8px;line-height:1.6;margin-top:4px}
 
 /* download */
@@ -1353,6 +1354,7 @@ gh attestation verify kashif-linux-x86_64 \
         <a class="btn primary buy" target="_blank" rel="noopener" hidden></a>
         <ul class="ticks">
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.1">Everything in Free</span></li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.pdf">Signed PDF compliance reports, in English or Arabic</span></li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.2">A license file for one developer</span></li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.3">A commercial invoice</span></li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.pro.4">Email support within 2 business days</span></li>
@@ -1389,9 +1391,9 @@ gh attestation verify kashif-linux-x86_64 \
     <p class="pay-note" id="pay-mail-note"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg><span><span data-i18n="price.mail">Online payment is not open yet. To buy a license now, email</span> <a class="ltr" href="mailto:public@iugaza.edu.ps?subject=Kashif%20license">public@iugaza.edu.ps</a></span></p>
     <p class="pay-note"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="price.pay">Payments are processed by Payoneer. After payment you receive your license file by email within one business day. Licenses are checked offline: Kashif never contacts a server to verify them.</span></p>
     <div class="card soon-card">
-      <div class="kicker"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></div><div><h3 data-i18n="soon.h">Planned Pro features</h3><p data-i18n="soon.p">Not available yet. Pro and Team licenses get early access to each one as it ships.</p></div></div>
+      <div class="kicker"><div class="ibox v"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></div><div><h3 data-i18n="soon.h">Pro features</h3><p data-i18n="soon.p">The first one is available now. Pro and Team licenses get each new one as it ships.</p></div></div>
       <ul class="soon-list">
-        <li><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><b data-i18n="soon.1.h">Signed PDF compliance reports</b><span data-i18n="soon.1.p">A signed PDF report for auditors, mapped to the frameworks you choose.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><b data-i18n="soon.1.h">Signed PDF compliance reports</b><span data-i18n="soon.1.p">A PDF report for auditors in English or Arabic, signed so that anyone can check it was not changed. Checking is free.</span><span class="pill now" data-i18n="price.now">Available in 1.7</span></li>
         <li><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><b data-i18n="soon.2.h">Scheduled monitoring</b><span data-i18n="soon.2.p">Kashif rescans your sites on a schedule and alerts you when something changes.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
         <li><svg class="ic" aria-hidden="true"><use href="#i-ui"/></svg><b data-i18n="soon.3.h">Shared team dashboard</b><span data-i18n="soon.3.p">One place where your team sees and triages findings together.</span><span class="pill" data-i18n="price.soon">Coming soon</span></li>
       </ul>
@@ -1589,7 +1591,7 @@ en: {
   "skip":"Skip to content","brand":"Kashif","gh.sr":"Kashif on GitHub",
   "nav.label":"Primary","nav.menu":"Menu","lang.label":"Language","theme.toLight":"Switch to light theme","theme.toDark":"Switch to dark theme",
   "nav.product":"Product","nav.accuracy":"Accuracy","nav.ci":"CI/CD","nav.compare":"Compare","nav.faq":"FAQ","nav.features":"Features","nav.download":"Download",
-  "hero.notes":"Oracle APEX and PL/SQL security, offline","apex.eyebrow":"Built for Oracle APEX","apex.h2":"Your APEX application, checked before it reaches production.","apex.sub":"Kashif reads the APEX export (SQL or the readable YAML) and your PL/SQL packages as files. Nothing is installed in the database and no database account is needed, so a security team can check an application without touching the production instance.","apex.1.h":"Page items to dynamic SQL","apex.1.p":"Follows :P1_X, v('P1_X'), apex_application.g_x01 and plug-in values through PL/SQL packages to EXECUTE IMMEDIATE, OPEN FOR, DBMS_SQL, apex_exec and htp.p, and shows the path.","apex.2.h":"Security settings of the application","apex.2.p":"24 APEX rules in the spirit of APEX Advisor and APEX-SERT: authorization on pages and processes, session state protection, HTML escaping, public pages, and PL/SQL routines that skip the authorization check their siblings make.","apex.3.h":"The AI features of APEX 24","apex.3.p":"User input that reaches the prompts of apex_ai, Select AI (dbms_cloud_ai) or dbms_vector_chain, and model output that is executed as SQL or code.","apex.4.h":"A gate on every commit","apex.4.p":"Put the export in git and Kashif runs in GitHub Actions, GitLab or any CI, failing the build at the severity you choose.","apex.5.h":"Evidence for your auditors","apex.5.p":"Every finding mapped to OWASP, ASVS, PCI DSS, ISO 27001 and six more frameworks, in an auditor report in English or Arabic.","apex.6.h":"The running application too","apex.6.p":"The passive web scanner recognizes APEX and crawls its pages to check headers, cookies and TLS of the deployed application, without attacking it.","cta.apex":"See the APEX checks","nav.apex":"APEX","proof.apex":"Oracle APEX security rules",
+  "hero.notes":"Oracle APEX and PL/SQL security, offline","apex.eyebrow":"Built for Oracle APEX","apex.h2":"Your APEX application, checked before it reaches production.","apex.sub":"Kashif reads the APEX export (SQL or the readable YAML) and your PL/SQL packages as files. Nothing is installed in the database and no database account is needed, so a security team can check an application without touching the production instance.","apex.1.h":"Page items to dynamic SQL","apex.1.p":"Follows :P1_X, v('P1_X'), apex_application.g_x01 and plug-in values through PL/SQL packages to EXECUTE IMMEDIATE, OPEN FOR, DBMS_SQL, apex_exec and htp.p, and shows the path.","apex.2.h":"Security settings of the application","apex.2.p":"24 APEX rules in the spirit of APEX Advisor and APEX-SERT: authorization on pages and processes, session state protection, HTML escaping, public pages, and PL/SQL routines that skip the authorization check their siblings make.","apex.3.h":"The AI features of APEX 24","apex.3.p":"User input that reaches the prompts of apex_ai, Select AI (dbms_cloud_ai) or dbms_vector_chain, and model output that is executed as SQL or code.","apex.4.h":"A gate on every commit","apex.4.p":"Put the export in git and Kashif runs in GitHub Actions, GitLab or any CI, failing the build at the severity you choose.","apex.5.h":"Evidence for your auditors","apex.5.p":"Every finding mapped to OWASP, ASVS, PCI DSS, ISO 27001 and six more frameworks, in an auditor report in English or Arabic; with Pro, a signed PDF.","apex.6.h":"The running application too","apex.6.p":"The passive web scanner recognizes APEX and crawls its pages to check headers, cookies and TLS of the deployed application, without attacking it.","cta.apex":"See the APEX checks","nav.apex":"APEX","proof.apex":"Oracle APEX security rules",
   "hero.h1":"Security for Oracle APEX, <span class=\"grad\">straight from the export file.</span>",
   "hero.lead":"Kashif reads your APEX application export and PL/SQL packages offline, with no database connection, and follows user input from page items to dynamic SQL, the page and the AI features of APEX 24. It checks the application's security settings, runs in CI on every commit, and explains every finding in English or Arabic. Free and open source.",
   "cta.download":"Download Kashif","cta.dlfor":"Download for {os}",
@@ -1839,7 +1841,7 @@ en: {
   "plan.free.lock":"Nothing that is free today will ever be locked.",
   "plan.pro":"Pro",
   "plan.pro.for":"For one developer who uses Kashif at work.",
-  "plan.pro.1":"Everything in Free",
+  "plan.pro.1":"Everything in Free","plan.pro.pdf":"Signed PDF compliance reports, in English or Arabic","price.now":"Available in 1.7",
   "plan.pro.2":"A license file for one developer",
   "plan.pro.3":"A commercial invoice",
   "plan.pro.4":"Email support within 2 business days",
@@ -1862,10 +1864,10 @@ en: {
   "plan.ent.2":"Custom rules for Oracle APEX and PL/SQL",
   "plan.ent.3":"Training for your team",
   "plan.ent.4":"A service-level agreement (SLA)",
-  "soon.h":"Planned Pro features",
-  "soon.p":"Not available yet. Pro and Team licenses get early access to each one as it ships.",
+  "soon.h":"Pro features",
+  "soon.p":"The first one is available now. Pro and Team licenses get each new one as it ships.",
   "soon.1.h":"Signed PDF compliance reports",
-  "soon.1.p":"A signed PDF report for auditors, mapped to the frameworks you choose.",
+  "soon.1.p":"A PDF report for auditors in English or Arabic, signed so that anyone can check it was not changed. Checking is free.",
   "soon.2.h":"Scheduled monitoring",
   "soon.2.p":"Kashif rescans your sites on a schedule and alerts you when something changes.",
   "soon.3.h":"Shared team dashboard",
@@ -1880,7 +1882,7 @@ ar: {
   "skip":"تخطَّ إلى المحتوى","brand":"كاشِف","gh.sr":"كاشِف على GitHub",
   "nav.label":"التنقّل الرئيسي","nav.menu":"القائمة","lang.label":"اللغة","theme.toLight":"التبديل إلى الوضع الفاتح","theme.toDark":"التبديل إلى الوضع الداكن",
   "nav.product":"المنتج","nav.accuracy":"الدقة","nav.ci":"التكامل المستمر","nav.compare":"المقارنة","nav.faq":"الأسئلة الشائعة","nav.features":"المزايا","nav.download":"التحميل",
-  "hero.notes":"أمن Oracle APEX وPL/SQL، دون اتصال","apex.eyebrow":"مصمَّم لـ Oracle APEX","apex.h2":"تطبيق APEX الخاص بك، مفحوصًا قبل أن يصل إلى الإنتاج.","apex.sub":"يقرأ كاشِف ملف تصدير APEX (بصيغة SQL أو YAML المقروءة) وحزم PL/SQL كملفات. لا يُثبَّت شيء في قاعدة البيانات ولا يلزم حساب عليها، فيستطيع فريق الأمان فحص التطبيق دون المساس بنسخة الإنتاج.","apex.1.h":"من عناصر الصفحة إلى SQL الديناميكي","apex.1.p":"يتتبّع :P1_X وv('P1_X') وapex_application.g_x01 وقيم الإضافات عبر حزم PL/SQL حتى EXECUTE IMMEDIATE وOPEN FOR وDBMS_SQL وapex_exec وhtp.p، ويعرض المسار.","apex.2.h":"إعدادات أمان التطبيق","apex.2.p":"24 قاعدة لـ APEX على نهج APEX Advisor وAPEX-SERT: الصلاحيات على الصفحات والعمليات، وحماية حالة الجلسة، وتهريب HTML، والصفحات العامة، وروتينات PL/SQL التي تتخطى فحص الصلاحية الذي تجريه شقيقاتها.","apex.3.h":"ميزات الذكاء الاصطناعي في APEX 24","apex.3.p":"مدخلات المستخدم التي تصل إلى تعليمات apex_ai أو Select AI (dbms_cloud_ai) أو dbms_vector_chain، ومخرجات النموذج التي تُنفَّذ كـ SQL أو كود.","apex.4.h":"بوابة مع كل إيداع","apex.4.p":"ضع ملف التصدير في git، فيعمل كاشِف في GitHub Actions أو GitLab أو أي CI، ويُفشل البناء عند الخطورة التي تحددها.","apex.5.h":"أدلة لمدققيك","apex.5.p":"كل نتيجة مربوطة بـ OWASP وASVS وPCI DSS وISO 27001 وستة أطر أخرى، في تقرير للمدقق بالعربية أو الإنجليزية.","apex.6.h":"والتطبيق المنشور أيضًا","apex.6.p":"يتعرّف فاحص المواقع السلبي على APEX ويزحف على صفحاته ليفحص الترويسات والكوكيز وTLS في التطبيق المنشور، دون أن يهاجمه.","cta.apex":"اطّلع على فحوص APEX","nav.apex":"APEX","proof.apex":"قاعدة أمان لـ Oracle APEX",
+  "hero.notes":"أمن Oracle APEX وPL/SQL، دون اتصال","apex.eyebrow":"مصمَّم لـ Oracle APEX","apex.h2":"تطبيق APEX الخاص بك، مفحوصًا قبل أن يصل إلى الإنتاج.","apex.sub":"يقرأ كاشِف ملف تصدير APEX (بصيغة SQL أو YAML المقروءة) وحزم PL/SQL كملفات. لا يُثبَّت شيء في قاعدة البيانات ولا يلزم حساب عليها، فيستطيع فريق الأمان فحص التطبيق دون المساس بنسخة الإنتاج.","apex.1.h":"من عناصر الصفحة إلى SQL الديناميكي","apex.1.p":"يتتبّع :P1_X وv('P1_X') وapex_application.g_x01 وقيم الإضافات عبر حزم PL/SQL حتى EXECUTE IMMEDIATE وOPEN FOR وDBMS_SQL وapex_exec وhtp.p، ويعرض المسار.","apex.2.h":"إعدادات أمان التطبيق","apex.2.p":"24 قاعدة لـ APEX على نهج APEX Advisor وAPEX-SERT: الصلاحيات على الصفحات والعمليات، وحماية حالة الجلسة، وتهريب HTML، والصفحات العامة، وروتينات PL/SQL التي تتخطى فحص الصلاحية الذي تجريه شقيقاتها.","apex.3.h":"ميزات الذكاء الاصطناعي في APEX 24","apex.3.p":"مدخلات المستخدم التي تصل إلى تعليمات apex_ai أو Select AI (dbms_cloud_ai) أو dbms_vector_chain، ومخرجات النموذج التي تُنفَّذ كـ SQL أو كود.","apex.4.h":"بوابة مع كل إيداع","apex.4.p":"ضع ملف التصدير في git، فيعمل كاشِف في GitHub Actions أو GitLab أو أي CI، ويُفشل البناء عند الخطورة التي تحددها.","apex.5.h":"أدلة لمدققيك","apex.5.p":"كل نتيجة مربوطة بـ OWASP وASVS وPCI DSS وISO 27001 وستة أطر أخرى، في تقرير للمدقق بالعربية أو الإنجليزية؛ ومع الخطة الاحترافية تقرير PDF موقَّع.","apex.6.h":"والتطبيق المنشور أيضًا","apex.6.p":"يتعرّف فاحص المواقع السلبي على APEX ويزحف على صفحاته ليفحص الترويسات والكوكيز وTLS في التطبيق المنشور، دون أن يهاجمه.","cta.apex":"اطّلع على فحوص APEX","nav.apex":"APEX","proof.apex":"قاعدة أمان لـ Oracle APEX",
   "hero.h1":"أمن تطبيقات Oracle APEX، <span class=\"grad\">من ملف التصدير مباشرة.</span>",
   "hero.lead":"يقرأ كاشِف ملف تصدير تطبيق APEX وحزم PL/SQL دون اتصال وبلا حساب على قاعدة البيانات، ويتتبّع مدخلات المستخدم من عناصر الصفحة إلى SQL الديناميكي والصفحة وميزات الذكاء الاصطناعي في APEX 24. يفحص إعدادات أمان التطبيق، ويعمل في CI مع كل إيداع، ويشرح كل نتيجة بالعربية أو الإنجليزية. مجاني ومفتوح المصدر.",
   "cta.download":"حمّل كاشِف","cta.dlfor":"حمّل لنظام {os}",
@@ -2130,7 +2132,7 @@ ar: {
   "plan.free.lock":"لن يُقفل أبدًا أي شيء مجاني اليوم.",
   "plan.pro":"الاحترافية",
   "plan.pro.for":"لمطوّر واحد يستخدم كاشِف في عمله.",
-  "plan.pro.1":"كل ما في الخطة المجانية",
+  "plan.pro.1":"كل ما في الخطة المجانية","plan.pro.pdf":"تقارير امتثال PDF موقّعة بالعربية أو الإنجليزية","price.now":"متاحة منذ 1.7",
   "plan.pro.2":"ملف ترخيص لمطوّر واحد",
   "plan.pro.3":"فاتورة تجارية",
   "plan.pro.4":"دعم بالبريد الإلكتروني خلال يومَي عمل",
@@ -2153,10 +2155,10 @@ ar: {
   "plan.ent.2":"قواعد مخصّصة لـ Oracle APEX وPL/SQL",
   "plan.ent.3":"تدريب لفريقك",
   "plan.ent.4":"اتفاقية مستوى خدمة (SLA)",
-  "soon.h":"مزايا احترافية قادمة",
-  "soon.p":"غير متاحة بعد. يحصل أصحاب تراخيص الخطة الاحترافية وخطة الفريق على وصول مبكر إلى كلٍّ منها فور صدورها.",
+  "soon.h":"المزايا الاحترافية",
+  "soon.p":"الأولى متاحة الآن، ويحصل أصحاب تراخيص الخطة الاحترافية وخطة الفريق على كل ميزة جديدة فور صدورها.",
   "soon.1.h":"تقارير امتثال PDF موقّعة",
-  "soon.1.p":"تقرير PDF موقّع للمدققين، مربوط بالأطر التي تختارها.",
+  "soon.1.p":"تقرير PDF للمدققين بالعربية أو الإنجليزية، موقَّع ليتحقق أي شخص من أنه لم يُعدَّل. والتحقق مجاني.",
   "soon.2.h":"مراقبة مجدولة",
   "soon.2.p":"يعيد كاشِف فحص مواقعك وفق جدول، وينبّهك حين يتغيّر شيء.",
   "soon.3.h":"لوحة مشتركة للفريق",
