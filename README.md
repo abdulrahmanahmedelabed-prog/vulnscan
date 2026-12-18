@@ -67,7 +67,7 @@ from a **local web UI** in English and Arabic.
 
 ## What's new in 1.6
 
-- **Pro and Team plans** — Kashif stays free and MIT, with every feature it has today. The paid plans add a
+- **Pro and Team plans** — Kashif stays free and open source (AGPL-3.0), with every feature it has today. The paid plans add a
   commercial invoice, email support and early access to Pro features as they ship (signed PDF compliance reports,
   scheduled site monitoring and a team dashboard are planned, not available yet). Plans and prices are on the website.
 - **Offline licenses** — `kashif license install | status | remove`. A license is a small JSON file signed with
@@ -562,11 +562,11 @@ provenance.
 
 ## About
 
-Kashif is developed by the Programming Department at the Islamic University of Gaza. Contact: [its@iugaza.edu.ps](mailto:its@iugaza.edu.ps) and [aelabed@iugaza.edu.ps](mailto:aelabed@iugaza.edu.ps)
+Kashif is developed by the Programming Department at the Islamic University of Gaza. Contact: [its@iugaza.edu.ps](mailto:its@iugaza.edu.ps)
 
 ## License
 
-[MIT](LICENSE). Kashif and every feature it has today are free and stay free under MIT.
+[GNU AGPL-3.0](LICENSE). Kashif and every feature it has today are free and stay free and open source. If you change Kashif and offer it to others, including as a network service, you share your changes under the same license. Releases up to 1.6.0 were published under MIT and stay MIT.
 
 ### Pro and Team licenses
 
@@ -578,6 +578,19 @@ license or your code is sent anywhere. A license stays usable for 7 days after i
 kashif license install kashif.license   # verify and install it (into ~/.vulnscan/license.json)
 kashif license status                   # plan, holder, users, expiry
 kashif license remove
+```
+
+### Signed PDF compliance report (Pro)
+
+With a Pro or Team license and the Kashif Pro package, the auditor report can also be a signed PDF, in English or
+Arabic: cover with the risk score, the control matrix of each framework, and every finding with its evidence. Each
+report is signed with an Ed25519 key kept on your machine; its fingerprint is printed on the cover. Checking a
+signature is free and needs no license, so anyone you hand the report to can run `kashif verify-report`.
+
+```bash
+kashif . --audit-report audit.pdf --lang ar            # scan and write the signed PDF
+kashif compliance report.json -o audit.pdf             # from a saved JSON report
+kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # free: unchanged since signing, and by that key
 ```
 
 ---
@@ -623,7 +636,7 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 
 ### الجديد في 1.6
 
-- **خطتا Pro وTeam:** يبقى Kashif مجانيًا برخصة MIT بكل ميزاته الحالية. وتضيف الخطتان المدفوعتان فاتورة تجارية ودعمًا
+- **خطتا Pro وTeam:** يبقى Kashif مجانيًا ومفتوح المصدر برخصة AGPL-3.0 بكل ميزاته الحالية. وتضيف الخطتان المدفوعتان فاتورة تجارية ودعمًا
   بالبريد ووصولًا مبكرًا إلى ميزات Pro فور صدورها (تقارير امتثال PDF موقّعة، ومراقبة مجدولة للمواقع، ولوحة للفريق: مخطط
   لها وغير متاحة بعد). الخطط والأسعار في الموقع.
 - **تراخيص تعمل دون اتصال:** ‏`kashif license install | status | remove`. الترخيص ملف JSON صغير موقّع بـ Ed25519؛ يتحقق
@@ -1359,7 +1372,7 @@ git clone --depth 1 https://github.com/stivalet/PHP-Vulnerability-test-suite && 
 | يعمل دون إنترنت | ✅ (عدا OSV) | ✅ محليًا | ✅ | ❌ | ✅ CLI | ✅ | ✅ (بعد تنزيل DB) |
 | الاعتماديات | **صفر** (Python فقط) | ثنائي + قواعد | Java + DB | حساب Snyk | CodeQL CLI | pip | ثنائي Go |
 | العربية | ✅ عناوين وإصلاحات بالعربية | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| السعر | مجاني (MIT) | مجاني/مدفوع | Community/مدفوع | مجاني محدود/مدفوع | مجاني للمفتوح | مجاني | مجاني |
+| السعر | مجاني (AGPL-3.0) | مجاني/مدفوع | Community/مدفوع | مجاني محدود/مدفوع | مجاني للمفتوح | مجاني | مجاني |
 
 **أين يتفوق كاشِف؟** خفيف جدًا وبلا اعتماديات، يجمع تحليل تدفق البيانات في 12 لغة مع ملفات الإعداد والحاويات وCI
 والموبايل وOracle APEX في أداة واحدة، يقبل الأرشيفات وAPK مباشرة، واجهته وتقاريره بالعربية، ويقترح إصلاحات مُتحقَّقًا
@@ -1407,11 +1420,11 @@ python -m pytest -q
 
 ## حول كاشِف
 
-كاشِف من تطوير دائرة البرمجة في الجامعة الإسلامية بغزة. للتواصل: [its@iugaza.edu.ps](mailto:its@iugaza.edu.ps) و[aelabed@iugaza.edu.ps](mailto:aelabed@iugaza.edu.ps)
+كاشِف من تطوير دائرة البرمجة في الجامعة الإسلامية بغزة. للتواصل: [its@iugaza.edu.ps](mailto:its@iugaza.edu.ps)
 
 ## الرخصة
 
-MIT. Kashif وكل ميزاته الحالية مجانية وتبقى مجانية برخصة MIT.
+GNU AGPL-3.0. Kashif وكل ميزاته الحالية مجانية وتبقى مجانية ومفتوحة المصدر. وإن عدّلت Kashif وقدّمته لغيرك، ولو خدمةً عبر الشبكة، تشارك تعديلاتك بالرخصة نفسها. والإصدارات حتى 1.6.0 نُشرت برخصة MIT وتبقى MIT.
 
 ### ترخيص Pro وTeam
 
@@ -1423,4 +1436,16 @@ MIT. Kashif وكل ميزاته الحالية مجانية وتبقى مجان�
 kashif license install kashif.license   # التحقق منه وتثبيته (في ~/.vulnscan/license.json)
 kashif license status                   # الخطة وصاحب الترخيص وعدد المستخدمين وتاريخ الانتهاء
 kashif license remove
+```
+
+### تقرير امتثال PDF موقَّع (Pro)
+
+مع ترخيص Pro أو Team وحزمة Kashif Pro يمكن أن يكون تقرير المدقق ملف PDF موقَّعًا بالعربية أو الإنجليزية: غلاف بدرجة الخطر،
+ومصفوفة الضوابط لكل إطار، وكل نتيجة مع دليلها. يُوقَّع كل تقرير بمفتاح Ed25519 محفوظ على جهازك، وتظهر بصمته على الغلاف.
+والتحقق من التوقيع مجاني ولا يحتاج ترخيصًا، فيستطيع كل من تسلّمه التقرير أن يشغّل `kashif verify-report`.
+
+```bash
+kashif . --audit-report audit.pdf --lang ar            # الفحص وكتابة تقرير PDF الموقَّع
+kashif compliance report.json -o audit.pdf             # من تقرير JSON محفوظ
+kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # مجاني: لم يتغيّر منذ توقيعه، وبذلك المفتاح
 ```

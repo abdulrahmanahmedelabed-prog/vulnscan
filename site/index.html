@@ -50,7 +50,7 @@
   "@type": "SoftwareApplication",
   "name": "Kashif",
   "alternateName": ["vulnscan", "كاشِف"],
-  "author": {"@type": "Organization", "name": "Programming Department, Islamic University of Gaza", "email": ["its@iugaza.edu.ps", "aelabed@iugaza.edu.ps"], "parentOrganization": {"@type": "CollegeOrUniversity", "name": "Islamic University of Gaza", "url": "https://www.iugaza.edu.ps"}},
+  "author": {"@type": "Organization", "name": "Programming Department, Islamic University of Gaza", "email": ["its@iugaza.edu.ps"], "parentOrganization": {"@type": "CollegeOrUniversity", "name": "Islamic University of Gaza", "url": "https://www.iugaza.edu.ps"}},
   "description": "Free, open-source security scanner: static application security testing (SAST) with source-to-sink dataflow analysis in 12 languages, Oracle APEX, Android APK/JAR and secrets detection, plus a passive web scanner with 184 checks. Zero dependencies; runs locally; SARIF 2.1.0 output.",
   "applicationCategory": "SecurityApplication",
   "applicationSubCategory": "Static application security testing",
@@ -69,7 +69,7 @@
 </script>
 <script type="application/ld+json" id="ld-faq">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-{"@type":"Question","name":"Is Kashif free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no account and no usage limits. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked."}},
+{"@type":"Question","name":"Is Kashif free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Kashif is open source under the GNU AGPL-3.0 license: free for personal and commercial use, with no account and no usage limits. If you change Kashif and offer it to others, including over a network, you share your changes under the same license. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked."}},
 {"@type":"Question","name":"Does Kashif upload my code?","acceptedAnswer":{"@type":"Answer","text":"No. Everything runs locally and the web UI listens on 127.0.0.1 only. The only network call in a code scan is the optional OSV.dev dependency lookup, which sends package names and versions, never source code. Turn it off with --no-deps."}},
 {"@type":"Question","name":"Can it run offline or in an air-gapped network?","acceptedAnswer":{"@type":"Answer","text":"Yes. Copy the single binary (or install the Python package) and run with --no-deps --no-external. No step of a code scan needs the network."}},
 {"@type":"Question","name":"How accurate is it?","acceptedAnswer":{"@type":"Answer","text":"On the OWASP Benchmark it scores 93.1% for Python and 98.3% for Java (mean of TPR minus FPR per category, computed with the project's own scorer), and you can reproduce both with one command. The Benchmark is a synthetic suite, so the score shows how the engine reasons rather than how accurate it is on your code. Like every static analyzer it has false positives and misses; treat results as a strong first pass, not a replacement for review."}},
@@ -77,7 +77,7 @@
 {"@type":"Question","name":"How do I use it in CI?","acceptedAnswer":{"@type":"Answer","text":"Run kashif with -f sarif and upload the file to GitHub Code Scanning, or use --fail-on high to fail the build. With --baseline, only findings that are new since the baseline fail the build."}},
 {"@type":"Question","name":"How does it compare with Semgrep, SonarQube, Snyk Code or CodeQL?","acceptedAnswer":{"@type":"Answer","text":"Those tools have far more rules and library models and years of real-world tuning. Kashif's strengths are running fully locally with zero dependencies, Oracle APEX and PL/SQL, archives and Android apps, passive web checks and an Arabic interface in one tool. It can also merge Semgrep, Bandit, gitleaks and npm audit results into its dashboard."}},
 {"@type":"Question","name":"How do I report a security issue in Kashif?","acceptedAnswer":{"@type":"Answer","text":"Use GitHub private vulnerability reporting, as described in SECURITY.md. Please do not open a public issue."}},
-{"@type":"Question","name":"Will the free version stay free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Everything Kashif does today stays free and open source under the MIT license, and no feature that is free now will move behind a paywall. Every release published under MIT stays MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship."}},
+{"@type":"Question","name":"Will the free version stay free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Everything Kashif does today stays free and open source under the GNU AGPL-3.0 license, and no feature that is free now will move behind a paywall. Releases up to 1.6.0 were published under MIT and stay MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship."}},
 {"@type":"Question","name":"Is a web scan safe to run against my live site?","acceptedAnswer":{"@type":"Answer","text":"It is built to be: plain GET requests within a stated budget (at most 45 by default), at least 0.2 s apart and one at a time, with an honest User-Agent and no payloads. Run it only on sites you own or are authorized in writing to test."}}
 ]}
 </script>
@@ -766,7 +766,7 @@ html[lang="ar"] .foot h2{letter-spacing:0;font-size:14px}
         <a href="#download" data-i18n="os.all">All downloads &amp; pip</a>
       </div>
       <div class="hero-meta">
-        <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="meta.free">Free and open source (MIT)</span></span>
+        <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="meta.free">Free and open source (AGPL-3.0)</span></span>
         <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="meta.local">Your code never leaves your machine</span></span>
         <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="meta.os">Windows · Linux · macOS</span></span>
       </div>
@@ -1242,7 +1242,7 @@ kashif . --baseline .vulnscan-baseline.json --fail-on high</div></div>
           <tr><th scope="row" data-i18n="cmp.r9">Passive web scanning</th><td class="us"><span class="cy"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cp" data-i18n="cmp.sep">Separate product</span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td></tr>
           <tr><th scope="row" data-i18n="cmp.r10">Local web UI</th><td class="us"><span class="cy" data-i18n="cmp.r10.us">Built in</span></td><td><span class="cp" data-i18n="cmp.cloudapp">Cloud app</span></td><td><span class="cp" data-i18n="cmp.server">Self-hosted server</span></td><td><span class="cp" data-i18n="cmp.cloudapp">Cloud app</span></td><td><span class="cp" data-i18n="cmp.ongh">On GitHub</span></td><td><span class="cn"></span></td><td><span class="cn"></span></td></tr>
           <tr><th scope="row" data-i18n="cmp.r11">Arabic interface and reports</th><td class="us"><span class="cy"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td><td><span class="cn"></span></td></tr>
-          <tr><th scope="row" data-i18n="cmp.r12">Price</th><td class="us" data-i18n="cmp.r12.us">Free (MIT)</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.oss">Free for public repos</td><td data-i18n="cmp.free">Free</td><td data-i18n="cmp.free">Free</td></tr>
+          <tr><th scope="row" data-i18n="cmp.r12">Price</th><td class="us" data-i18n="cmp.r12.us">Free (AGPL-3.0)</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.freepaid">Free tier + paid</td><td data-i18n="cmp.oss">Free for public repos</td><td data-i18n="cmp.free">Free</td><td data-i18n="cmp.free">Free</td></tr>
         </tbody>
       </table>
     </div>
@@ -1298,7 +1298,7 @@ gh attestation verify kashif-linux-x86_64 \
     <div class="sec-head center">
       <span class="eyebrow" data-i18n="price.eyebrow">Pricing</span>
       <h2 id="price-h" data-i18n="price.h2">Free forever. Paid plans when you need more.</h2>
-      <p data-i18n="price.sub">Everything Kashif does today is free and open source under MIT, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.</p>
+      <p data-i18n="price.sub">Everything Kashif does today is free and open source under the AGPL-3.0 license, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.</p>
     </div>
     <div class="bill">
       <div class="seg" role="group" aria-label="Billing period" data-i18n-attr="aria-label:price.period">
@@ -1311,7 +1311,7 @@ gh attestation verify kashif-linux-x86_64 \
         <h3 id="plan-free-h" data-i18n="plan.free">Free</h3>
         <p class="plan-for" data-i18n="plan.free.for">For everyone: individuals, teams and companies.</p>
         <div class="price"><b class="ltr">$0</b><span class="per" data-i18n="plan.free.per">forever</span></div>
-        <p class="pnote" data-i18n="plan.free.note">MIT license. No account, no limits.</p>
+        <p class="pnote" data-i18n="plan.free.note">AGPL-3.0 license. No account, no limits.</p>
         <a class="btn" href="#download"><svg class="ic" aria-hidden="true"><use href="#i-dl"/></svg><span data-i18n="plan.free.btn">Download free</span></a>
         <ul class="ticks">
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="plan.free.1">Code scanning in 12 languages, plus Oracle APEX, PL/SQL and Android</span></li>
@@ -1458,7 +1458,7 @@ kashif ./project -f sarif -o out.sarif    <span class="c"># CLI</span></div></di
         <a class="brand" href="#main"><img src="logo.svg" alt="" width="26" height="26"><span data-i18n="brand">Kashif</span><small>vulnscan</small></a>
         <p data-i18n="foot.tag">Open-source security scanning: dataflow SAST for code and passive checks for sites. Built in the open.</p>
         <p class="foot-by"><span data-i18n="foot.by">Developed by the Programming Department at the Islamic University of Gaza.</span> <span data-i18n="foot.contact">Contact:</span></p>
-        <p class="foot-by foot-mail"><a href="mailto:its@iugaza.edu.ps" dir="ltr"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>its@iugaza.edu.ps</a><a href="mailto:aelabed@iugaza.edu.ps" dir="ltr"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>aelabed@iugaza.edu.ps</a></p>
+        <p class="foot-by foot-mail"><a href="mailto:its@iugaza.edu.ps" dir="ltr"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>its@iugaza.edu.ps</a></p>
       </div>
       <nav aria-labelledby="fh1"><h2 id="fh1" data-i18n="foot.product">Product</h2><ul>
         <li><a href="#features" data-i18n="nav.features">Features</a></li>
@@ -1478,12 +1478,12 @@ kashif ./project -f sarif -o out.sarif    <span class="c"># CLI</span></div></di
         <li><a href="security.html" data-i18n="foot.sec">Security policy</a></li>
         <li><a href="security.html#report" data-i18n="foot.report">Report a vulnerability</a></li>
         <li><a href="scanner.html" data-i18n-attr="href:cov3.sends.href" data-i18n="cov3.sends">What Kashif sends</a></li>
-        <li><a href="license.html" data-i18n="foot.license">MIT License</a></li>
+        <li><a href="license.html" data-i18n="foot.license">AGPL-3.0 License</a></li>
         <li><a href="privacy.html" data-i18n="foot.privacy">Privacy</a></li>
       </ul></nav>
     </div>
     <div class="foot-bottom">
-      <span><span data-i18n="foot.ver">Version</span> <a class="ver rel-link" href="changelog.html">v__VERSION__</a> · <span data-i18n="foot.lic">MIT License</span></span>
+      <span><span data-i18n="foot.ver">Version</span> <a class="ver rel-link" href="changelog.html">v__VERSION__</a> · <span data-i18n="foot.lic">AGPL-3.0 License</span></span>
       <span data-i18n="foot.legal">Scan only systems you are authorized to test.</span>
     </div>
   </div>
@@ -1571,7 +1571,7 @@ en: {
   "cta.download":"Download Kashif","cta.dlfor":"Download for {os}",
   "os.label":"Platform:","os.win":"Windows (x64)","os.linux":"Linux (x86-64)","os.mac-arm":"macOS (Apple Silicon)","os.mac-x64":"macOS (Intel)","os.all":"All downloads and pip",
   "os.short.win":"Windows","os.short.linux":"Linux","os.short.mac-arm":"macOS (Apple Silicon)","os.short.mac-x64":"Intel Mac",
-  "meta.free":"Free and open source (MIT)","meta.local":"Your code never leaves your machine","meta.os":"Windows · Linux · macOS",
+  "meta.free":"Free and open source (AGPL-3.0)","meta.local":"Your code never leaves your machine","meta.os":"Windows · Linux · macOS",
   "proof.label":"Key facts","proof.py":"OWASP Benchmark score, Python","proof.java":"OWASP Benchmark score, Java","proof.langs":"languages with dataflow analysis","proof.deps":"runtime dependencies",
   "prod.eyebrow":"Product","prod.h2":"A complete security workbench on localhost.",
   "prod.sub":"Dashboard, findings, data-flow traces, scans and reports in a local web UI, in English and Arabic, light and dark. No account, no server to install, nothing uploaded.",
@@ -1651,7 +1651,7 @@ en: {
   "cmp.r9":"Passive web scanning","cmp.sep":"Separate product",
   "cmp.r10":"Local web UI","cmp.r10.us":"Built in","cmp.cloudapp":"Cloud app","cmp.ongh":"On GitHub",
   "cmp.r11":"Arabic interface and reports",
-  "cmp.r12":"Price","cmp.r12.us":"Free (MIT)","cmp.freepaid":"Free tier + paid","cmp.oss":"Free for public repos","cmp.free":"Free",
+  "cmp.r12":"Price","cmp.r12.us":"Free (AGPL-3.0)","cmp.freepaid":"Free tier + paid","cmp.oss":"Free for public repos","cmp.free":"Free",
   "cmp.they.h":"Where the established tools lead","cmp.they.p":"Semgrep, SonarQube, Snyk Code and CodeQL have far more rules and library models, IDE and pull-request integrations, and years of tuning on real codebases. If you already run them, keep them.",
   "cmp.we.h":"Where Kashif fits","cmp.we.p":"Fully local with zero dependencies, Oracle APEX and PL/SQL, archives and Android apps, passive web checks and an Arabic interface in one tool. It can also merge Semgrep, Bandit, gitleaks and npm audit results into its dashboard.",
   "lim.h":"Known limitations","lim.1":"Static analysis does not replace human review or penetration testing.","lim.2":"Far fewer library models than the established tools, and less tuning on large real-world codebases.","lim.3":"Not yet modeled: templates other than Jinja (EJS, ERB) and values passed between PHP files through include.","lim.4":"Without jadx, APK and JAR contents are scanned as text only.","lim.5":"A passive web scan sees anonymous pages only and does not test injection, XSS, authentication, access control or business logic; its grade measures configuration hygiene, not the absence of vulnerabilities.",
@@ -1677,7 +1677,7 @@ en: {
   "pip.h":"Or install with pip","pip.p":"Python 3.10 or later. No runtime dependencies are installed.",
   "legal":"Scan only what you own or are authorized in writing to test. Scanning other people's systems without permission may be illegal.",
   "faq.eyebrow":"FAQ","faq.h2":"Questions, answered.",
-  "q1":"Is Kashif free?","a1":"Yes. Kashif is open source under the MIT license: free for personal and commercial use, with no account and no usage limits. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked.",
+  "q1":"Is Kashif free?","a1":"Yes. Kashif is open source under the GNU AGPL-3.0 license: free for personal and commercial use, with no account and no usage limits. If you change Kashif and offer it to others, including over a network, you share your changes under the same license. Optional paid plans add support, an invoice and upcoming Pro features; nothing that is free today will be locked.",
   "q2":"Does Kashif upload my code?","a2":"No. Everything runs locally and the web UI listens on 127.0.0.1 only. The only network call in a code scan is the optional OSV.dev dependency lookup, which sends package names and versions, never source code. Turn it off with --no-deps.",
   "q3":"Can it run offline or in an air-gapped network?","a3":"Yes. Copy the single binary (or install the Python package) and run with --no-deps --no-external. No step of a code scan needs the network.",
   "q4":"How accurate is it?","a4":"On the OWASP Benchmark it scores {overall_py}% for Python and {overall_java}% for Java (mean of TPR minus FPR per category, computed with the project's own scorer), and you can reproduce both with one command. The Benchmark is a synthetic suite, so the score shows how the engine reasons rather than how accurate it is on your code. Like every static analyzer it has false positives and misses; treat results as a strong first pass, not a replacement for review.",
@@ -1689,8 +1689,8 @@ en: {
   "foot.by":"Developed by the Programming Department at the Islamic University of Gaza.","foot.contact":"Contact:",
   "foot.tag":"Open-source security scanning: dataflow SAST for code and passive checks for sites. Built in the open.",
   "foot.product":"Product","foot.res":"Resources","foot.trust":"Trust","foot.docs":"Documentation","foot.changelog":"Changelog",
-  "foot.sec":"Security policy","foot.report":"Report a vulnerability","foot.license":"MIT License","foot.privacy":"Privacy",
-  "foot.ver":"Version","foot.lic":"MIT License","foot.legal":"Scan only systems you are authorized to test.",
+  "foot.sec":"Security policy","foot.report":"Report a vulnerability","foot.license":"AGPL-3.0 License","foot.privacy":"Privacy",
+  "foot.ver":"Version","foot.lic":"AGPL-3.0 License","foot.legal":"Scan only systems you are authorized to test.",
   "nav.code":"Code",
   "nav.web":"Web scanning",
   "cta.web":"How the web scan works",
@@ -1789,7 +1789,7 @@ en: {
   "nav.pricing":"Pricing",
   "price.eyebrow":"Pricing",
   "price.h2":"Free forever. Paid plans when you need more.",
-  "price.sub":"Everything Kashif does today is free and open source under MIT, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.",
+  "price.sub":"Everything Kashif does today is free and open source under the AGPL-3.0 license, and stays that way. Paid plans add a license for your company, an invoice, email support and early access to new Pro features.",
   "price.period":"Billing period",
   "price.monthly":"Monthly",
   "price.yearly":"Yearly",
@@ -1804,7 +1804,7 @@ en: {
   "plan.free":"Free",
   "plan.free.for":"For everyone: individuals, teams and companies.",
   "plan.free.per":"forever",
-  "plan.free.note":"MIT license. No account, no limits.",
+  "plan.free.note":"AGPL-3.0 license. No account, no limits.",
   "plan.free.btn":"Download free",
   "plan.free.1":"Code scanning in 12 languages, plus Oracle APEX, PL/SQL and Android",
   "plan.free.2":"The passive web scanner, with 184 checks",
@@ -1846,7 +1846,7 @@ en: {
   "soon.3.h":"Shared team dashboard",
   "soon.3.p":"One place where your team sees and triages findings together.",
   "q10":"Will the free version stay free?",
-  "a10":"Yes. Everything Kashif does today stays free and open source under the MIT license, and no feature that is free now will move behind a paywall. Every release published under MIT stays MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship.",
+  "a10":"Yes. Everything Kashif does today stays free and open source under the GNU AGPL-3.0 license, and no feature that is free now will move behind a paywall. Releases up to 1.6.0 were published under MIT and stay MIT. Paid plans only add a license, an invoice, support and new Pro features as they ship.",
   "latest":"latest"
 },
 ar: {
@@ -1861,7 +1861,7 @@ ar: {
   "cta.download":"حمّل كاشِف","cta.dlfor":"حمّل لنظام {os}",
   "os.label":"النظام:","os.win":"ويندوز (x64)","os.linux":"لينكس (x86-64)","os.mac-arm":"macOS ‏(Apple Silicon)","os.mac-x64":"macOS ‏(Intel)","os.all":"كل التنزيلات وpip",
   "os.short.win":"ويندوز","os.short.linux":"لينكس","os.short.mac-arm":"macOS ‏(Apple Silicon)","os.short.mac-x64":"Mac بمعالج Intel",
-  "meta.free":"مجاني ومفتوح المصدر (MIT)","meta.local":"كودك لا يغادر جهازك","meta.os":"ويندوز · لينكس · macOS",
+  "meta.free":"مجاني ومفتوح المصدر (AGPL-3.0)","meta.local":"كودك لا يغادر جهازك","meta.os":"ويندوز · لينكس · macOS",
   "proof.label":"حقائق أساسية","proof.py":"نتيجة OWASP Benchmark في Python","proof.java":"نتيجة OWASP Benchmark في Java","proof.langs":"لغة بتحليل تدفق البيانات","proof.deps":"اعتمادية تشغيل",
   "prod.eyebrow":"المنتج","prod.h2":"منصة أمان متكاملة على جهازك.",
   "prod.sub":"لوحة تحكم ونتائج ومسارات تدفق البيانات وفحوصات وتقارير في واجهة ويب محلية، بالعربية والإنجليزية، بالوضعين الفاتح والداكن. بلا حساب ولا خادم يُثبَّت، ولا يُرفع أي شيء.",
@@ -1941,7 +1941,7 @@ ar: {
   "cmp.r9":"فحص ويب سلبي","cmp.sep":"منتج منفصل",
   "cmp.r10":"واجهة ويب محلية","cmp.r10.us":"مدمجة","cmp.cloudapp":"تطبيق سحابي","cmp.ongh":"على GitHub",
   "cmp.r11":"واجهة وتقارير بالعربية",
-  "cmp.r12":"السعر","cmp.r12.us":"مجاني (MIT)","cmp.freepaid":"مجاني محدود + مدفوع","cmp.oss":"مجاني للمستودعات العامة","cmp.free":"مجاني",
+  "cmp.r12":"السعر","cmp.r12.us":"مجاني (AGPL-3.0)","cmp.freepaid":"مجاني محدود + مدفوع","cmp.oss":"مجاني للمستودعات العامة","cmp.free":"مجاني",
   "cmp.they.h":"أين تتقدّم الأدوات الراسخة","cmp.they.p":"لدى Semgrep وSonarQube وSnyk Code وCodeQL قواعد ونماذج مكتبات أكثر بكثير، وتكاملات IDE وطلبات الدمج، وسنوات من الضبط على مشاريع حقيقية. إن كنت تستخدمها فاحتفظ بها.",
   "cmp.we.h":"أين يناسب كاشِف","cmp.we.p":"محلي بالكامل بلا اعتماديات، ويغطي Oracle APEX وPL/SQL والأرشيفات وتطبيقات أندرويد وفحص الويب السلبي بواجهة عربية في أداة واحدة. ويستطيع دمج نتائج Semgrep وBandit وgitleaks وnpm audit في لوحته.",
   "lim.h":"حدود معروفة","lim.1":"التحليل الساكن لا يغني عن المراجعة البشرية ولا عن اختبار الاختراق.","lim.2":"نماذج مكتبات أقل بكثير من الأدوات الراسخة، وضبط أقل على قواعد كود حقيقية كبيرة.","lim.3":"لم يُنمذج بعد: القوالب غير Jinja (مثل EJS وERB)، والقيم التي تنتقل بين ملفات PHP عبر include.","lim.4":"دون jadx تُفحص محتويات APK وJAR كنصوص فقط.","lim.5":"لا يرى الفحص السلبي للمواقع إلا الصفحات العامة، ولا يختبر الحقن ولا XSS ولا المصادقة ولا التحكم في الوصول ولا منطق العمل؛ ودرجته تقيس سلامة الإعدادات لا خلوّ الموقع من الثغرات.",
@@ -1967,7 +1967,7 @@ ar: {
   "pip.h":"أو ثبّته عبر pip","pip.p":"Python 3.10 أو أحدث، دون تثبيت أي اعتماديات تشغيل.",
   "legal":"افحص فقط ما تملكه أو ما لديك تصريح كتابي بفحصه. فحص أنظمة الآخرين دون إذن قد يكون مخالفًا للقانون.",
   "faq.eyebrow":"الأسئلة الشائعة","faq.h2":"أسئلة وأجوبة.",
-  "q1":"هل كاشِف مجاني؟","a1":"نعم. كاشِف مفتوح المصدر برخصة MIT: مجاني للاستخدام الشخصي والتجاري، بلا حساب ولا حدود للاستخدام. وتضيف خطط مدفوعة اختيارية الدعم والفاتورة ومزايا احترافية قادمة، ولن يُقفل أي شيء مجاني اليوم.",
+  "q1":"هل كاشِف مجاني؟","a1":"نعم. كاشِف مفتوح المصدر برخصة GNU AGPL-3.0: مجاني للاستخدام الشخصي والتجاري، بلا حساب ولا حدود للاستخدام. وإن عدّلت كاشِف وقدّمته لغيرك، ولو عبر الشبكة، تشارك تعديلاتك بالرخصة نفسها. وتضيف خطط مدفوعة اختيارية الدعم والفاتورة ومزايا احترافية قادمة، ولن يُقفل أي شيء مجاني اليوم.",
   "q2":"هل يرفع كاشِف الكود الخاص بي؟","a2":"لا. كل شيء يعمل محليًا، والواجهة تستمع على 127.0.0.1 فقط. الاتصال الشبكي الوحيد في فحص الكود، وهو اختياري، استعلام OSV.dev عن الاعتماديات، وترسل أسماء الحزم وإصداراتها فقط، لا الكود أبدًا. عطّلها بـ ‎--no-deps.",
   "q3":"هل يعمل دون إنترنت أو في شبكة معزولة؟","a3":"نعم. انسخ الملف التنفيذي (أو ثبّت حزمة Python) وشغّله بـ ‎--no-deps --no-external، ولن تحتاج أي خطوة من فحص الكود إلى الشبكة.",
   "q4":"ما مدى دقته؟","a4":"على OWASP Benchmark يحقق {overall_py}% في Python و{overall_java}% في Java (متوسط TPR − FPR لكل فئة، بأداة التقييم الخاصة بالمشروع)، ويمكنك إعادة إنتاج النتيجتين بأمر واحد. وBenchmark مجموعة اصطناعية، فالنتيجة تبيّن طريقة تفكير المحرّك لا دقته على كودك. وككل محلّل ساكن قد يُخطئ إيجابًا أو يفوّت ثغرات؛ فاعتبر نتائجه طبقة أولى قوية لا بديلًا عن المراجعة.",
@@ -1979,8 +1979,8 @@ ar: {
   "foot.by":"من تطوير دائرة البرمجة في الجامعة الإسلامية بغزة.","foot.contact":"للتواصل:",
   "foot.tag":"فحص أمني مفتوح المصدر: تحليل ساكن بتتبّع تدفق البيانات للكود، وفحص سلبي للمواقع. يُطوَّر علنًا.",
   "foot.product":"المنتج","foot.res":"المصادر","foot.trust":"الثقة","foot.docs":"التوثيق","foot.changelog":"سجل التغييرات",
-  "foot.sec":"سياسة الأمان","foot.report":"أبلغ عن ثغرة","foot.license":"رخصة MIT","foot.privacy":"الخصوصية",
-  "foot.ver":"الإصدار","foot.lic":"رخصة MIT","foot.legal":"افحص فقط الأنظمة المصرَّح لك باختبارها.",
+  "foot.sec":"سياسة الأمان","foot.report":"أبلغ عن ثغرة","foot.license":"رخصة AGPL-3.0","foot.privacy":"الخصوصية",
+  "foot.ver":"الإصدار","foot.lic":"رخصة AGPL-3.0","foot.legal":"افحص فقط الأنظمة المصرَّح لك باختبارها.",
   "nav.code":"الكود",
   "nav.web":"فحص المواقع",
   "cta.web":"كيف يعمل فحص المواقع",
@@ -2079,7 +2079,7 @@ ar: {
   "nav.pricing":"الأسعار",
   "price.eyebrow":"الأسعار",
   "price.h2":"مجاني للأبد، وخطط مدفوعة حين تحتاج المزيد.",
-  "price.sub":"كل ما يفعله كاشِف اليوم مجاني ومفتوح المصدر برخصة MIT، وسيبقى كذلك. تضيف الخطط المدفوعة ترخيصًا لشركتك وفاتورة ودعمًا بالبريد الإلكتروني ووصولًا مبكرًا إلى المزايا الاحترافية الجديدة.",
+  "price.sub":"كل ما يفعله كاشِف اليوم مجاني ومفتوح المصدر برخصة AGPL-3.0، وسيبقى كذلك. تضيف الخطط المدفوعة ترخيصًا لشركتك وفاتورة ودعمًا بالبريد الإلكتروني ووصولًا مبكرًا إلى المزايا الاحترافية الجديدة.",
   "price.period":"فترة الدفع",
   "price.monthly":"شهري",
   "price.yearly":"سنوي",
@@ -2094,7 +2094,7 @@ ar: {
   "plan.free":"المجانية",
   "plan.free.for":"للجميع: أفرادًا وفرقًا وشركات.",
   "plan.free.per":"للأبد",
-  "plan.free.note":"رخصة MIT. بلا حساب وبلا حدود.",
+  "plan.free.note":"رخصة AGPL-3.0. بلا حساب وبلا حدود.",
   "plan.free.btn":"حمّل مجانًا",
   "plan.free.1":"فحص الكود في 12 لغة، إضافة إلى Oracle APEX وPL/SQL وتطبيقات أندرويد",
   "plan.free.2":"فاحص المواقع السلبي بـ 184 فحصًا",
@@ -2136,7 +2136,7 @@ ar: {
   "soon.3.h":"لوحة مشتركة للفريق",
   "soon.3.p":"مكان واحد يرى فيه فريقك النتائج ويفرزها معًا.",
   "q10":"هل ستبقى النسخة المجانية مجانية؟",
-  "a10":"نعم. كل ما يفعله كاشِف اليوم يبقى مجانيًا ومفتوح المصدر برخصة MIT، ولن تنتقل أي ميزة مجانية الآن إلى خلف جدار دفع. وكل إصدار نُشر برخصة MIT يبقى MIT. لا تضيف الخطط المدفوعة إلا ترخيصًا وفاتورة ودعمًا ومزايا احترافية جديدة فور صدورها.",
+  "a10":"نعم. كل ما يفعله كاشِف اليوم يبقى مجانيًا ومفتوح المصدر برخصة GNU AGPL-3.0، ولن تنتقل أي ميزة مجانية الآن إلى خلف جدار دفع. والإصدارات حتى 1.6.0 نُشرت برخصة MIT وتبقى MIT. لا تضيف الخطط المدفوعة إلا ترخيصًا وفاتورة ودعمًا ومزايا احترافية جديدة فور صدورها.",
   "latest":"أحدث إصدار"
 }
 };
