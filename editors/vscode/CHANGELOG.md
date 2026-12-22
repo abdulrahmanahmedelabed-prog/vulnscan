@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- Released with Kashif 1.7.0 (the extension follows the Kashif version). The extension is now licensed under the GNU
+  AGPL-3.0, like Kashif; versions up to 1.6.0 stay MIT. The extension itself is otherwise unchanged.
+
 ## 1.6.0
 
 - Released with Kashif 1.6.0 (the extension follows the Kashif version). The extension itself is unchanged.

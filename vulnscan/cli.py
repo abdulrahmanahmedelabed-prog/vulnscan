@@ -50,11 +50,13 @@ SUBCOMMANDS = {
     "rules": "اكتب قواعدك واختبرها: حزم القواعد (new وtest وlint وpack وverify وinstall وlist وdocs)",
     "update-data": "تحديث بيانات فاحص المواقع (--web) من آخر إصدار رسمي لكاشِف بعد التحقق منها",
     "license": "ترخيص Pro أو Team: status وinstall وremove (يُتحقق منه دون اتصال؛ Kashif نفسه مجاني)",
+    "verify-report": "التحقق من توقيع تقرير PDF من Kashif Pro (مجاني، لا يحتاج ترخيصًا)",
 }
 # English of sub-command descriptions added after the i18n catalogue (1.1.0); the rest come from to_en().
 _SUBCOMMANDS_EN = {
     "update-data": "update the web scanner's data (--web) from the latest official Kashif release, after verifying it",
     "license": "your Pro or Team license: status, install, remove (checked offline; Kashif itself is free)",
+    "verify-report": "check the signature of a Kashif Pro PDF report (free; no license needed)",
 }
 
 # 1.1.0 passive web scanning options (spec §4.5): help and messages in Arabic and English.
@@ -355,12 +357,13 @@ class _Progress:
 # Sub-commands that forward their arguments to the module's own main(argv): name -> module of this package.
 DELEGATES = {"mcp": "mcp", "export": "exporters", "compliance": "compliance", "history": "history",
              "secrets-history": "history", "triage": "triage", "policy": "policy", "surface": "surface",
-             "rules": "ruletest", "license": "license"}
+             "rules": "ruletest", "license": "license",
+             "verify-report": "signed_report"}
 # Delegates whose --lang also takes "both": their --help and usage errors are then Arabic and English, like
 # `kashif --help`; their reports and messages are English under "both", as the add-on outputs of a scan are
 # (exports, --compliance, the policy explanation). The other delegates take en|ar, so "both" means English there.
 BOTH_LANG = frozenset({"mcp", "export", "compliance", "triage", "policy", "history", "secrets-history", "surface",
-                       "rules", "license"})
+                       "rules", "license", "verify-report"})
 
 
 def _is_arabic_locale(environ=None) -> bool:
@@ -1320,6 +1323,13 @@ def _scan_main(argv: list[str], lang: str) -> int:
         return 2
     if args.compliance and _compliance_frameworks(args.compliance, m) is None:
         return 2                               # a typo in a framework name must not cost a whole scan first
+    if args.audit_report and args.audit_report.lower().endswith(".pdf"):
+        from .pro import ProUnavailable, load as load_pro
+        try:
+            load_pro()                             # no license or no Kashif Pro: say so before the scan, not after
+        except ProUnavailable as e:
+            print("✖ " + (e.ar if lang == "ar" else e.en), file=sys.stderr)
+            return 2
     if args.triage == "" and is_web:
         parser.error(bi("--triage مع عنوان ويب يحتاج مسار ملف الفرز: --triage=FILE"))
     if (args.sla or args.fail_on_sla or args.triage_update) and args.triage is None:
@@ -1653,8 +1663,22 @@ def _compliance_outputs(args, findings: list[Finding], target: str, files: int, 
     if args.audit_report:
         local = pathlib.Path(args.target)
         root = str(local) if not args.target.startswith(("http://", "https://")) and local.is_dir() else None
-        html_text = compliance.render_html(dicts, meta, lang=lang, frameworks=fids, source_root=root, mask_secrets=True)
-        _write_file(args.audit_report, html_text)
+        if args.audit_report.lower().endswith(".pdf"):      # the signed PDF report: a Kashif Pro feature
+            from .pro import ProUnavailable
+            try:
+                data = compliance.render_pdf(dicts, meta, lang=lang, frameworks=fids, source_root=root,
+                                             mask_secrets=True)
+            except ProUnavailable as e:
+                print("✖ " + (e.ar if lang == "ar" else e.en), file=sys.stderr)
+                return 2
+            try:
+                pathlib.Path(args.audit_report).write_bytes(data)
+            except OSError as e:
+                raise _OutputError(f"{args.audit_report}: {e.strerror or e}") from None
+        else:
+            html_text = compliance.render_html(dicts, meta, lang=lang, frameworks=fids, source_root=root,
+                                               mask_secrets=True)
+            _write_file(args.audit_report, html_text)
         print(m(f"كُتب التقرير إلى {args.audit_report}"), file=out)
     return 0
 

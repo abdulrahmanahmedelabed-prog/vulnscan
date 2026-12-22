@@ -1,8 +1,9 @@
 Kashif (vulnscan)
-Copyright (c) 2026 abdulrahmanahmedelabed-prog and vulnscan contributors. MIT License (see LICENSE).
+Copyright (c) 2026 abdulrahmanahmedelabed-prog and vulnscan contributors. GNU Affero General Public License v3.0 only (see LICENSE);
+releases up to 1.6.0 were published under the MIT License.
 
 This product bundles data files, under vulnscan/data/web/, derived from the third-party
-works listed below. Each is used under its own licence; the Kashif MIT License does not
+works listed below. Each is used under its own licence; the Kashif license (AGPL-3.0) does not
 apply to them. Every file records its source, licence and snapshot date in its "meta"
 header (or in a .meta.json file next to it), and vulnscan/data/web/MANIFEST.json lists
 the sha256 of every file. Apart from the one program file listed at the end, only data is copied.
