@@ -5,7 +5,7 @@ class Kashif < Formula
   desc "Zero-dependency SAST with inter-procedural dataflow analysis for 12 languages"
   homepage "https://abdulrahmanahmedelabed-prog.github.io/vulnscan/"
   version "1.7.0"
-  license "MIT"
+  license "AGPL-3.0-only"
 
   on_macos do
     on_arm do
