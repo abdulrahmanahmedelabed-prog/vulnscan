@@ -678,6 +678,8 @@ def _classify(fname: str, pname: str, text: str, decoded: dict) -> str | None:
     typ = " ".join(decoded[p][2] for p in tparams if p in decoded and p != pname)
     if "JAVASCRIPT" in typ or (action == "NATIVE_JAVASCRIPT_CODE" and pname == "p_attribute_01"):
         return "js"
+    if pname.startswith("p_attribute_") and "HTML_EXPRESSION" in typ:
+        return "html"                                # Interactive Grid column / item of type HTML Expression
     if pname == "p_plug_source" and typ.startswith("STATIC_TEXT"):
         return "html"                                # APEX 4.x static region (STATIC_TEXT[_WITH_SHORTCUTS|_ESCAPE_SC])
     body = _strip_comments(text).lower()
@@ -794,6 +796,7 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
     # authorization inherited from the enclosing components (resolved once the whole export is read: a sub-region or
     # a button may come before its parent region)
     region_own: dict = {}            # region id -> its own scheme (raw)
+    region_page: dict = {}           # region id -> page id (APEX 4.x report columns carry only their region)
     region_parent: dict = {}         # region id -> parent region id
     buttons: dict = {}               # button id -> (own scheme, region id, name)
     da_events: dict = {}             # dynamic action event id -> its own scheme
@@ -856,6 +859,13 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
         if fname == "create_page_da_action" and da_event:
             name = da_event
         pg = decoded.get("p_page_id", (None, 0, ""))[2] or decoded.get("p_flow_step_id", (None, 0, ""))[2] or (page if page_scoped else None)
+        if not pg and fname in _REGION_SCOPED:
+            # report / worksheet / region columns name only their region: take the region's page
+            rid = _id_key(next((decoded.get(p, (None, 0, ""))[2] for p in ("p_region_id", "p_plug_id")
+                                if decoded.get(p, (None, 0, ""))[2]), ""))
+            pg = region_page.get(rid) or page
+        if fname == "create_page_plug" and pg:
+            region_page[_id_key(decoded.get("p_id", (None, 0, ""))[2])] = pg
         comp_ar = COMPONENT_AR.get(comp, comp)
         label = (f"صفحة {pg} › " if pg else "") + comp_ar + (f": {name}" if name else "")
         checks.collect(fname, decoded, pg, label, name)

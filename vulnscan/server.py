@@ -632,6 +632,25 @@ def parse_multipart(body: bytes, content_type: str) -> list[tuple[str, bytes]]:
     return out
 
 
+def _upload_dest(base: pathlib.Path, name: str) -> pathlib.Path | None:
+    """Where an uploaded file named ``name`` (a relative path from a folder upload) is written below ``base``;
+    None for a name that is empty or would leave ``base``. Roots, drive letters (``C:``), ``.`` and ``..`` are
+    dropped, and the result is checked to stay inside ``base``."""
+    parts = []
+    for part in name.replace("\\", "/").split("/"):
+        if part in ("", ".", "..") or ":" in part or "\0" in part:
+            continue
+        parts.append(part)
+    if not parts:
+        return None
+    dest = base.joinpath(*parts)
+    try:
+        dest.resolve().relative_to(base)
+    except (ValueError, OSError):
+        return None
+    return dest
+
+
 def _default_author() -> str:
     """Who records a triage decision from the UI when the request names nobody: $KASHIF_AUTHOR, else the OS user."""
     name = os.environ.get("KASHIF_AUTHOR", "")
@@ -1271,12 +1290,11 @@ class Handler(BaseHTTPRequestHandler):
         root = tmp / "upload"
         root.mkdir()
         written = []
+        base = root.resolve()
         for name, data in files:
-            rel = pathlib.PurePosixPath(name.replace("\\", "/"))
-            parts = [p for p in rel.parts if p not in ("", ".", "..")]
-            if not parts:
+            dest = _upload_dest(base, name)
+            if dest is None:
                 continue
-            dest = root.joinpath(*parts)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
             written.append(dest)

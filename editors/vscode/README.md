@@ -56,4 +56,4 @@ The same server works in JetBrains IDEs, Neovim, Helix, Zed, Sublime Text and Em
 
 ## License
 
-MIT
+GNU AGPL-3.0 (releases up to 1.6.0: MIT)
