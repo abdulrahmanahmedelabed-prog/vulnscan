@@ -1062,6 +1062,8 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
     doc["scope"].update({"project": str(m.get("project") or ""), "assessor": str(m.get("assessor") or ""),
                          "report_date": m["report_generated_at"]})
     doc["framework_short"] = {fid: data["frameworks"][fid].get("short", fid) for fid in fids}
+    from .apex_export import APEX_RULES
+    apex_rules = {r["id"]: r for r in APEX_RULES}
     for f, out in zip(items, doc["findings"]):
         mask = mask_secrets and bool(_SECRET_CATEGORIES.intersection(categories(f)))
         hide = _mask_secrets if mask else (lambda t: t)
@@ -1076,6 +1078,10 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
         out["taint_source"] = str(src or "")[:_MAX_TITLE]
         out["flow"] = [{"file": file, "line": line, "text": text} for file, line, text in _steps(f, lang)]
         out["advice"] = _clip(_f_text(f, "advice", lang), _MAX_ADVICE, lang)
+        out["component"] = str(f["extra"].get("apex_component") or "")[:_MAX_TITLE]   # "صفحة 40 › عمود: X"
+        rule = apex_rules.get(out.get("rule_id", ""))
+        out["rule_title"] = _clip((rule.get("title_ar") if lang == "ar" else rule.get("title")).replace("&ITEM. ", "") if rule else out["title"],
+                                  _MAX_TITLE, lang)
     return doc
 
 

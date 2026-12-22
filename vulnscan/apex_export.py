@@ -678,6 +678,8 @@ def _classify(fname: str, pname: str, text: str, decoded: dict) -> str | None:
     typ = " ".join(decoded[p][2] for p in tparams if p in decoded and p != pname)
     if "JAVASCRIPT" in typ or (action == "NATIVE_JAVASCRIPT_CODE" and pname == "p_attribute_01"):
         return "js"
+    if pname.startswith("p_attribute_") and "HTML_EXPRESSION" in typ:
+        return "html"                                # Interactive Grid column / item of type HTML Expression
     if pname == "p_plug_source" and typ.startswith("STATIC_TEXT"):
         return "html"                                # APEX 4.x static region (STATIC_TEXT[_WITH_SHORTCUTS|_ESCAPE_SC])
     body = _strip_comments(text).lower()

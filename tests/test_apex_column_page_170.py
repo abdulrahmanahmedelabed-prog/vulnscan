@@ -48,3 +48,44 @@ def test_report_column_gets_its_regions_page():
     apx = [f for f in findings if f.rule_id == "APX001"]
     assert apx, [f.rule_id for f in findings]
     assert apx[0].extra.get("apex_component", "").startswith("صفحة 40 ›"), apx[0].extra
+
+
+IG_COLUMN = """set define off
+begin
+wwv_flow_api.create_page(
+ p_id=>12
+,p_flow_id=>wwv_flow.g_flow_id
+,p_name=>'Actions'
+);
+wwv_flow_api.create_page_plug(
+ p_id=>wwv_flow_api.id(7001)
+,p_page_id=>12
+,p_plug_name=>'Actions'
+,p_query_type=>'SQL'
+,p_plug_source=>'select action_to_take from actions'
+,p_plug_source_type=>'NATIVE_IG'
+);
+wwv_flow_api.create_region_column(
+ p_id=>wwv_flow_api.id(50622769812880444)
+,p_region_id=>wwv_flow_api.id(7001)
+,p_name=>'ACTION_TO_TAKE'
+,p_source_type=>'DB_COLUMN'
+,p_source_expression=>'ACTION_TO_TAKE'
+,p_item_type=>'NATIVE_HTML_EXPRESSION'
+,p_attribute_01=>'%s'
+,p_display_condition_type=>'NEVER'
+);
+end;
+/
+"""
+
+
+def test_ig_html_expression_column_is_html_not_plsql():
+    _b, findings, _f = apex_export.extract(IG_COLUMN % "&ACTION_TO_TAKE.", "f140.sql")
+    assert not [f for f in findings if f.rule_id == "APX001"], [(f.rule_id, f.title) for f in findings]
+
+
+def test_ig_html_expression_raw_is_still_reported():
+    _b, findings, _f = apex_export.extract(IG_COLUMN % "&ACTION_TO_TAKE!RAW.", "f140.sql")
+    apx = [f for f in findings if f.rule_id == "APX003"]
+    assert apx and apx[0].extra["apex_component"].startswith("صفحة 12 ›")
