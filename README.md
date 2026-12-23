@@ -35,7 +35,7 @@ from a **local web UI** in English and Arabic.
   not SQL or a shell); second-order (stored) injection through database tables.
 - **Rules and models** — 153 pattern rules, 48 dataflow and APEX rules and 19 built-in VQL queries (VQL is
   Kashif's declarative query language over the program database), over 6,447 modelled library APIs
-  (1,047 sources, 4,618 sinks, 782 sanitizers).
+  (1,047 sources, 4,617 sinks, 783 sanitizers).
 - **Fewer false positives on real code** — test, documentation and example code is recognised by its path: fixture
   noise there is dropped and the rest is lowered to info; vendored bundles are skipped. On the 35 open-source projects
   (of 38) that 0.9 could finish, findings went from 17,228 to 2,607 (critical and high: 4,345 to 783); half of 0.9's
@@ -266,7 +266,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.7.0`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.7.1`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -304,7 +304,7 @@ Measured on the [OWASP Benchmark for Python](https://github.com/OWASP-Benchmark/
 (1,230 test cases) and the [OWASP Benchmark for Java](https://github.com/OWASP-Benchmark/BenchmarkJava) v1.2
 (2,740 test cases). Score = mean over categories of TPR − FPR (Youden's J), the scoring method OWASP uses,
 computed by this project's own scorer (`bench/score_owasp.py`), not by OWASP's scorecard tool.
-**Python: 93.1% · Java: 98.3%.** (Python was 74.0% in 1.1.1 and 90.2% in 1.2.0; see CHANGELOG v1.2.0 and v1.4.0.) On the same Python suite, with the same scorer, Bandit 1.9.4 scores 16.5% and Semgrep 1.186.0
+**Python: 93.1% · Java: 100%.** (Python was 74.0% in 1.1.1 and 90.2% in 1.2.0; Java was 98.3% from 1.0 to 1.7.0; see CHANGELOG v1.2.0, v1.4.0 and v1.7.1.) On the same Python suite, with the same scorer, Bandit 1.9.4 scores 16.5% and Semgrep 1.186.0
 (community rules) 15.7%: see [docs/comparison.md](docs/comparison.md) for the per-category table and its limits.
 
 | Category | Py TPR % | Py FPR % | Py score | Java TPR % | Java FPR % | Java score |
@@ -322,9 +322,9 @@ computed by this project's own scorer (`bench/score_owasp.py`), not by OWASP's s
 | trustbound (trust boundary) | 100.0 | 15.8 | 84.2 | 100.0 | 0.0 | 100.0 |
 | weakrand (weak randomness) | 100.0 | 0.0 | 100.0 | 100.0 | 0.0 | 100.0 |
 | xpathi (XPath injection) | 100.0 | 4.4 | 95.6 | 100.0 | 0.0 | 100.0 |
-| xss (cross-site scripting) | 100.0 | 19.0 | 81.0 | 100.0 | 18.2 | 81.8 |
+| xss (cross-site scripting) | 100.0 | 19.0 | 81.0 | 100.0 | 0.0 | 100.0 |
 | xxe (XML external entities) | 100.0 | 5.0 | 95.0 | — | — | — |
-| **Overall** | | | **93.1** | | | **98.3** |
+| **Overall** | | | **93.1** | | | **100.0** |
 
 Each suite is scanned whole, as one application (the Python repository, the Java `src/main` tree), with the
 default profile. Reproduce either with one command:
@@ -338,17 +338,18 @@ The engine is never tuned to benchmark files: no test-case names, paths or expec
 it. The weakest categories (Python path traversal, XSS and redirects) are where values need deeper tracking; that
 gap is reported as measured.
 
-**About the Java score (76.3% in 0.9 → 98.3% in 1.0).** Two general Java call-resolution fixes explain the whole
-change. A bare call such as `helper(x)` now resolves to the enclosing class's own method, so the helper's body is
+**About the Java score (76.3% in 0.9 → 98.3% in 1.0 → 100% in 1.7.1).** Two general Java call-resolution fixes explain the
+change in 1.0. A bare call such as `helper(x)` now resolves to the enclosing class's own method, so the helper's body is
 analysed instead of passing taint straight through (258 false positives became true negatives); and a common
 library method such as `toString` or `getValue` is no longer bound to an unrelated project method of the same name
 (41 missed vulnerabilities are now found). No test case moved in the wrong direction. An independent audit found no
-Benchmark-specific names, paths or patterns in the engine; a fully renamed copy of the suite scores the same 98.3%,
+Benchmark-specific names, paths or patterns in the engine; a fully renamed copy of the suite scored the same 98.3%,
 and 516 of 516 mutation tests behaved correctly (renamed safe cases stay quiet; each one made really vulnerable is
 reported). Caveats: the Benchmark is a synthetic suite, so the score is not a measure of accuracy on real code (the
-same audit found engine limitations that show on real code and do not affect this score), and 38 Java XSS false
-positives remain (FPR 18.2%) because HTML escaping is not credited when the escaped value is the format string of
-`format`/`printf`.
+same audit found engine limitations that show on real code and do not affect this score); on real applications Kashif
+still reports false positives. In 1.7.1 the last 38 Java false positives (XSS, FPR 18.2%) went away: a value escaped inside
+a helper method now stays escaped when the helper returns it, a general fix made for false positives in real Oracle APEX
+applications.
 
 ### JavaScript and TypeScript: CodeQL's labelled security tests
 
@@ -666,7 +667,7 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
   من 17,228 إلى 2,607 (الحرجة والعالية من 4,345 إلى 783)، وكان نصف نتائج 0.9 في كود الاختبارات والتوثيق والأمثلة.
 - **أسرع:** `--jobs N` لتوزيع الفحص على المعالجات، و`--cache DIR` لإعادة فحص مشروع لم يتغير بالنتائج نفسها: Django كاملًا
   (6,973 ملفًا) في 311–411 ثانية أول مرة على 4 معالجات افتراضية (كان 594 ثانية في 0.9)، و3.5 ثوانٍ عند الإعادة.
-- النماذج **6,447** واجهة مكتبة (مصادر 1,047، ونقاط خطر 4,618، ومعقّمات 782). التفاصيل في `CHANGELOG.md`.
+- النماذج **6,447** واجهة مكتبة (مصادر 1,047، ونقاط خطر 4,617، ومعقّمات 783). التفاصيل في `CHANGELOG.md`.
 
 ### فحص المواقع السلبي
 
@@ -1301,13 +1302,13 @@ Kashif — ./my-project  (156 ملفًا مفحوصًا، 37 نتيجة)
 
 نقيس كاشِف على مجموعتي OWASP Benchmark الرسميتين بطريقة OWASP في الحساب (متوسط معدّل الإيجابيات الصحيحة ناقص معدّل
 الإيجابيات الكاذبة لكل فئة)، بأداة التقييم الخاصة بالمشروع (`bench/score_owasp.py`) لا بأداة Scorecard الرسمية:
-**Python ‏93.1%** (1,230 حالة؛ كانت 74.0% في 1.1.1 و90.2% في 1.2.0) و**Java ‏98.3%** (2,740 حالة؛ كانت 76.3% في 0.9). تُفحص كل مجموعة كاملة كتطبيق واحد
+**Python ‏93.1%** (1,230 حالة؛ كانت 74.0% في 1.1.1 و90.2% في 1.2.0) و**Java ‏100%** (2,740 حالة؛ كانت 76.3% في 0.9 و98.3% من 1.0 إلى 1.7.0). تُفحص كل مجموعة كاملة كتطبيق واحد
 بالملف الافتراضي، ولا يحوي المحرّك أي اسم أو مسار أو نتيجة من ملفات الاختبار.
 
-قفزة Java سببها إصلاحان عامّان في حلّ الاستدعاءات (استدعاء دالة بلا كائن يُحلّ إلى دالة الصنف نفسه، ودوال المكتبات
+قفزة Java في 1.0 سببها إصلاحان عامّان في حلّ الاستدعاءات (استدعاء دالة بلا كائن يُحلّ إلى دالة الصنف نفسه، ودوال المكتبات
 الشائعة مثل `toString` لا تُربط بدالة في المشروع تحمل الاسم نفسه). دقّقها مراجع مستقل: نسخة أُعيدت تسمية كل ما فيها
 أعطت 98.3% نفسها، ونجحت 516 من 516 حالة تحويل. لكن Benchmark مجموعة اصطناعية، فلا تُقرأ النتيجة دقةً على الكود
-الحقيقي، وما زالت 38 حالة XSS في Java إنذارًا كاذبًا (FPR ‏18.2%). الجدول الكامل لكل فئة في القسم الإنجليزي أعلاه وفي
+الحقيقي، وفي التطبيقات الحقيقية ما زالت تظهر إنذارات كاذبة. زالت في 1.7.1 آخر 38 إنذار XSS كاذبًا في Java، لأن القيمة المهرَّبة داخل دالة مساعدة تبقى مهرَّبة بعد إرجاعها. الجدول الكامل لكل فئة في القسم الإنجليزي أعلاه وفي
 صفحة الهبوط، وتعيد إنتاجه بأمر واحد:
 
 ```bash

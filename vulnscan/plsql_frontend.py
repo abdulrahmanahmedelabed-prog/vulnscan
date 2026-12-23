@@ -80,6 +80,13 @@ _JAVA_SRC = re.compile(r"create\s+(?:or\s+replace\s+)?(?:and\s+(?:resolve|compil
                        r"(\"[^\"]+\"|\S+)\s+(?:as|is)\s*?\n(.*?)^\s*/\s*$", re.I | re.S | re.M)
 
 
+# declared types whose values are never text an attacker chooses
+_INERT_TYPES = frozenset("""number integer int smallint pls_integer binary_integer simple_integer natural naturaln
+    positive positiven signtype decimal dec numeric float real double binary_float binary_double date timestamp interval
+    boolean""".split())
+SCALAR = "plsql_scalar"          # lowered conversion of a value to such a type; a sanitizer for injection only
+
+
 class Tok:
     __slots__ = ("kind", "val", "line", "nl", "raw")
 
@@ -264,7 +271,8 @@ class Unit:
 
 
 class Parser:
-    def __init__(self, src: str):
+    def __init__(self, src: str, columns=frozenset()):
+        self.columns = columns           # (TABLE, COLUMN) declared with such a type by a CREATE TABLE of the scan
         self.toks = tokenize(src, cc_branches=True)
         self.i = 0
         self.diagnostics: list = []
@@ -276,6 +284,7 @@ class Parser:
         # between owa_util.mime_header(…, false) and owa_util.http_header_close: True; "maybe" when only some branches
         # leading here opened (or closed) the header
         self.header_open = False
+        self.inert: dict = {}            # variables in scope -> declared with a type that cannot hold text (1.7.1)
 
     # ---------------------------------------------------------------- helpers
     @property
@@ -400,6 +409,21 @@ class Parser:
                 continue
             self.i += 1
 
+    def type_is_inert(self) -> bool:
+        """The type at the cursor holds a number, a date or a boolean, never attacker-chosen text. `t.c%type`
+        is, when the scan holds the CREATE TABLE and the column is; `t%rowtype` and named types are unknown: not inert."""
+        if self.t.kind != "id":
+            return False
+        if self.t.val in _INERT_TYPES and self.peek().val not in (".", "%"):
+            return True
+        last, table, j = self._path(self.i, len(self.toks))
+        return bool(table) and self.toks[j].val == "%" and self.toks[j + 1].val == "type" \
+            and (table.upper(), last) in self.columns
+
+    def scalar(self, name: str, value, line):
+        """The value stored in variable `name`: converted when the variable is numeric / date / boolean."""
+        return _call(SCALAR, [value], line) if self.inert.get(name) else value
+
     # --------------------------------------------------------------- program
     def parse_program(self) -> list[Unit]:
         units: list[Unit] = []
@@ -514,6 +538,13 @@ class Parser:
 
     # ------------------------------------------------------------ sub-programs
     def parse_subprogram(self):
+        saved, self.inert = self.inert, dict(self.inert)
+        try:
+            return self._parse_subprogram()
+        finally:
+            self.inert = saved
+
+    def _parse_subprogram(self):
         """procedure/function name[(params)] [return type] [modifiers] (is|as) decls begin … end; -> FunctionDef or None (spec)."""
         line = self.t.line
         kind = self.eat().val
@@ -563,7 +594,8 @@ class Parser:
             return None
         saved, self.header_open = self.header_open, False
         try:
-            body = self.decls_and_body(name)
+            body = [_mk(ast.Assign, line, targets=[_name(p, line, store=True)], value=_call(SCALAR, [_name(p, line)], line))
+                    for p in params if self.inert.get(p)] + self.decls_and_body(name)
         finally:
             self.header_open = saved
         return _mk(ast.FunctionDef, line, name=name, args=_args(params, line), body=body or [_mk(ast.Pass, line)],
@@ -574,6 +606,9 @@ class Parser:
         names = []
         while not self.at(")") and self.t.kind != "eof":
             names.append(self.eat().val)
+            while self.at("in", "out", "nocopy"):
+                self.i += 1
+            self.inert[names[-1]] = self.type_is_inert()     # (hides an outer variable of the same name)
             self.skip_type({",", ")", ":=", "default"})
             if self.opt(":=", "default"):
                 self.parse_expr()
@@ -630,10 +665,12 @@ class Parser:
                     self.skip_to_semicolon()
                     continue
                 self.opt("constant")
+                self.inert[var] = self.type_is_inert()
                 self.skip_type({":=", "default", ";"})
                 if self.opt(":=", "default"):
                     val = self.parse_expr()
-                    out.append(_mk(ast.Assign, line, targets=[_name(var, line, store=True)], value=val))
+                    out.append(_mk(ast.Assign, line, targets=[_name(var, line, store=True)],
+                                   value=self.scalar(var, val, line)))
                 self.eat(";")
                 self.n_statements += 1
             except ParseError as e:
@@ -674,6 +711,7 @@ class Parser:
         while not self.at("is", "as") and self.t.kind != "eof":
             self.i += 1
         self.eat()
+        self.inert = {}
         body = self.parse_decls({"begin", "end"})
         if self.opt("begin"):
             init = self.parse_block_rest()
@@ -720,10 +758,14 @@ class Parser:
 
     def parse_anonymous(self) -> list:
         out = []
-        if self.opt("declare"):
-            out.extend(self.parse_decls({"begin"}))
-        self.eat("begin")
-        out.extend(self.parse_block_rest())
+        saved, self.inert = self.inert, dict(self.inert)
+        try:
+            if self.opt("declare"):
+                out.extend(self.parse_decls({"begin"}))
+            self.eat("begin")
+            out.extend(self.parse_block_rest())
+        finally:
+            self.inert = saved
         return out
 
     def parse_block_rest(self) -> list:
@@ -896,7 +938,8 @@ class Parser:
 
     def assign(self, target, value, line) -> list:
         if isinstance(target, ast.Name):
-            return [_mk(ast.Assign, line, targets=[_name(target.id, line, store=True)], value=value)]
+            return [_mk(ast.Assign, line, targets=[_name(target.id, line, store=True)],
+                        value=self.scalar(target.id, value, line))]
         if isinstance(target, ast.Attribute):
             if _dotted(target).startswith("apex_item."):          # :P1_X := v  (session state write)
                 if target.attr == "FORWARD_LOCATION":              # ORDS: redirects the client to this URL
@@ -1119,10 +1162,10 @@ class Parser:
             targets.append(tv if ids else None)
         return {"cols": cols, "into": targets}
 
-    @staticmethod
-    def _load(table: str, col: str, line: int):
-        return _mk(ast.Attribute, line, value=_mk(ast.Attribute, line, value=_name("stored_db", line), attr=table, ctx=ast.Load()),
+    def _load(self, table: str, col: str, line: int):
+        load = _mk(ast.Attribute, line, value=_mk(ast.Attribute, line, value=_name("stored_db", line), attr=table, ctx=ast.Load()),
                    attr=col, ctx=ast.Load())
+        return _call(SCALAR, [load], line) if (table.upper(), col.upper()) in self.columns else load
 
     def _target(self, toks_, line):
         """into-target tokens (v / rec.f / :P1_X) -> assignment target."""
@@ -1131,6 +1174,10 @@ class Parser:
         if len(toks_) == 3 and toks_[0].kind == "id" and toks_[1].val == "." and toks_[2].kind == "id":
             return _mk(ast.Attribute, line, value=_name(toks_[0].val, line), attr=toks_[2].val, ctx=ast.Store())
         return None
+
+    def _into(self, target, c, line):
+        load = self._load(c[0], c[1], line)
+        return self.scalar(target.id, load, line) if isinstance(target, ast.Name) else load
 
     def row_loads(self, var: str, info: dict, line: int) -> list:
         """Rows of a cursor loop: rec.<column alias> holds the stored column value."""
@@ -1154,7 +1201,7 @@ class Parser:
                 for c, tgt in zip(info["cols"], info["into"]):
                     t = self._target(tgt, line) if (c and tgt) else None
                     if t is not None:
-                        out.append(_mk(ast.Assign, line, targets=[t], value=self._load(c[0], c[1], line)))
+                        out.append(_mk(ast.Assign, line, targets=[t], value=self._into(t, c, line)))
             elif v == "insert" and start + 2 < end and toks[start + 1].val == "into" and toks[start + 2].kind == "id":
                 table, _, j = self._path(start + 2, end)
                 if j < end and toks[j].kind == "id" and toks[j].val not in ("values", "select", "with"):
@@ -1237,7 +1284,7 @@ class Parser:
         for c, tg in zip(info["cols"], targets):
             t = self._target(tg, line) if c else None
             if t is not None:
-                out.append(_mk(ast.Assign, line, targets=[t], value=self._load(c[0], c[1], line)))
+                out.append(_mk(ast.Assign, line, targets=[t], value=self._into(t, c, line)))
         return out
 
     def sql_calls(self, start: int, end: int) -> list:
@@ -1443,6 +1490,9 @@ class Parser:
             name = args[0].value.strip().upper()
             if name.lower() not in BUILTIN_BINDS and re.match(r"^[A-Z][A-Z0-9_$#]*$", name):
                 return _item(name, line)              # v('P1_X') -> apex_item.P1_X
+        if canon in ("to_char", "standard.to_char") and len(args) > 1 and not kws \
+                and all(isinstance(a, ast.Constant) for a in args[1:]):
+            func = _name(SCALAR, line)                # to_char(d, 'DD-MON-YYYY'): a formatted date or number, not text
         return _mk(ast.Call, line, func=func, args=args, keywords=kws)
 
     def _arg_tail(self, args) -> None:
@@ -1599,17 +1649,71 @@ def blank_wrapped(text: str) -> str:
     return "\n".join(lines)
 
 
+# a file of an APEX export (an image, a font …) as hexadecimal text: `wwv_flow_imp.g_varchar2_table(7) := 'FFD8…';`
+_HEX_ROW = re.compile(r"(?im)^[ \t]*wwv_flow_\w+\.g_varchar2_table\(\d+\)[ \t]*:=[ \t]*'[0-9A-F]*'[ \t]*;[ \t]*\r?$")
+
+
 def blank_java_sources(text: str) -> str:
-    """Remove Java source blocks (keeping line numbers) so the PL/SQL parser does not trip over them."""
+    """Remove Java source blocks and the hexadecimal rows of static files (keeping line numbers) so the PL/SQL parser
+    does not trip over the first nor spend its time on the second (apex_export decodes the text files among them)."""
+    if "g_varchar2_table" in text:
+        text = _HEX_ROW.sub("", text)
     return _JAVA_SRC.sub(lambda m: "\n" * m.group(0).count("\n"), text)
 
 
-def parse_plsql(text: str):
+_CREATE_TABLE = re.compile(r"\bcreate\s+(?:(?:global|private)\s+temporary\s+|immutable\s+|blockchain\s+)?table\s+"
+                           r"(?:if\s+not\s+exists\s+)?((?:\"?[\w$#]+\"?\s*\.\s*)?\"?[\w$#]+\"?)\s*\(", re.I)
+_EXPORT_QUOTES = re.compile(r"(?m)^[ \t]*'|'[ \t]*,?[ \t]*\r?$")
+_COLUMN_DEF = re.compile(r'\s*"?([A-Za-z][\w$#]*)"?\s+([A-Za-z_]+)')
+_NOT_COLUMN = {"constraint", "primary", "foreign", "unique", "check", "supplemental", "period"}
+_SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.S)
+
+
+def table_columns(text: str) -> list[tuple[str, str, bool]]:
+    """(TABLE, COLUMN, its type holds no text) for every column of the CREATE TABLE statements of a script, also of
+    the installation scripts inside an APEX export (one quoted string per line)."""
+    out = []
+    for m in _CREATE_TABLE.finditer(text):
+        table = m.group(1).replace('"', "").split(".")[-1].strip().upper()
+        body = text[m.end():m.end() + 60_000]
+        if text[text.rfind("\n", 0, m.start()) + 1:m.start()].strip()[:1] == "'":
+            body = _EXPORT_QUOTES.sub("", body).replace("''", "'")
+        depth, cur, cols = 1, [], []
+        for ch in _SQL_NOISE.sub(" ", body):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if not depth:
+                    break
+            if ch == "," and depth == 1:
+                cols.append("".join(cur))
+                cur = []
+            else:
+                cur.append(ch)
+        for c in (cols + ["".join(cur)]) if not depth else ():
+            d = _COLUMN_DEF.match(c)
+            if d and d.group(1).lower() not in _NOT_COLUMN:
+                out.append((table, d.group(1).upper(), d.group(2).lower() in _INERT_TYPES))
+    return out
+
+
+def inert_columns(texts) -> frozenset:
+    """Columns every CREATE TABLE of the scan declares with a type that holds no text (two tables of one name in
+    different schemas must agree)."""
+    seen: dict = {}
+    for text in texts:
+        for table, col, inert in table_columns(text):
+            seen[(table, col)] = seen.get((table, col), True) and inert
+    return frozenset(k for k, v in seen.items() if v)
+
+
+def parse_plsql(text: str, columns=frozenset()):
     """Parse PL/SQL source. Returns (units, diagnostics)."""
     diag = {"language": "plsql", "statements": 0, "skipped": 0, "lines": [], "wrapped": []}
     try:
         diag["wrapped"] = wrapped_units(text)
-        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text))
+        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text), columns)
         units = p.parse_program()
         diag["statements"] = p.n_statements
         diag["skipped"] = p.n_skipped

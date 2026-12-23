@@ -1025,6 +1025,10 @@ _SANITIZER_OVERRIDES = {
     "Pattern.quote": _REGEX_CTX, "json_encode": _JS_CTX, "esc_js": _JS_CTX, "e": _XSS, "esc_attr": _XSS,
     "esc_html": _XSS, "wp_kses": _XSS, "Jsoup.clean": _XSS, "xss": _XSS, "filter_var": _XSS, "filter_input": _XSS,
     "strip_tags": _XSS, "htmlspecialchars": _XSS, "htmlentities": _XSS,
+    # a PL/SQL value stored in a NUMBER / DATE / BOOLEAN variable, or to_char(d, 'format'): no injected text survives,
+    # but which row it names is still the user's choice (missing ownership checks are still followed)
+    "plsql_scalar": ("CWE-89", "CWE-564", "CWE-78", "CWE-88", "CWE-94", "CWE-95", "CWE-22", "CWE-23", "CWE-36",
+                     "CWE-73", "CWE-90", "CWE-643", "CWE-113", "CWE-93", "CWE-117", "CWE-918", "CWE-601") + _XSS,
 }
 # escape/quote methods on a database handle quote SQL literals (mysql connection.escape, PDO::quote, knex.raw …)
 _DB_ESCAPE = re.compile(r"(?i)(^|[.$])(connection|conn|con|pool|db|database|mysql|mysqli|pg|pgp|client|pdo|knex|sequelize|"
@@ -4403,12 +4407,11 @@ class Project:
                     # (a guarded return gives back a validated value: `if (!SAFE.matcher(s).matches()) return null;`)
                     new["ret_params"].update(_origin_params(o))
                     new["ret_line"] = new["ret_line"] or node.lineno
-                    if self.m.get("language") == "php":
-                        # `return mysql_real_escape_string($in);`: what the wrapper escaped the parameter for (the
-                        # intersection over its returns) travels back to the caller with the argument's taint
-                        rs = new.setdefault("ret_safe", {})
-                        for p in _origin_params(o):
-                            rs[p] = _safe_for(o) if p not in rs else rs[p] & _safe_for(o)
+                    # `return apex_escape.html(p);`: what the wrapper escaped the parameter for (the intersection over
+                    # its returns) travels back to the caller with the argument's taint (PHP only before 1.7.1)
+                    rs = new.setdefault("ret_safe", {})
+                    for p in _origin_params(o):
+                        rs[p] = _safe_for(o) if p not in rs else rs[p] & _safe_for(o)
                 elif o and o[0] == "field":
                     new["ret_fields"].add(o[1])
                 if new["ret_type"] is None:
@@ -5777,6 +5780,8 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             if aid:
                 yaml_apps[rel.replace("\\", "/").rsplit("/", 1)[0] if "/" in rel.replace("\\", "/") else ""] = aid
 
+    columns = pf.inert_columns(t for t in files.values() if len(t) <= 60_000_000)
+
     def yaml_app(rel):
         parts = rel.replace("\\", "/").split("/")[:-1]
         for k in range(len(parts), -1, -1):
@@ -5791,7 +5796,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             ranges.append((rel, b.line, b.line + b.code.count("\n"), b.label))
             delta = b.line - 1
             if b.kind.startswith("plsql"):
-                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b))
+                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b), columns)
                 apex_export.anchor_wrapper_sink(b, units)
             elif b.kind == "sql":                       # static query: follow the PL/SQL functions it calls
                 units, d = pf.sql_call_units(b.code, b.unit)
@@ -5811,7 +5816,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
 
     def add_plsql_text(rel, text, delta, diag):
         """Plain PL/SQL (a .sql/.pkb file or a script inside XML): units, ORDS handlers, Java sources."""
-        units, d = pf.parse_plsql(text)
+        units, d = pf.parse_plsql(text, columns)
         for u in units:
             for node in u.body:
                 pf.shift_lines(node, delta)

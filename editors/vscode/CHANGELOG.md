@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- Released with Kashif 1.7.1 (the extension follows the Kashif version). The extension itself is unchanged.
+
 ## 1.7.0
 
 - Released with Kashif 1.7.0 (the extension follows the Kashif version). The extension is now licensed under the GNU

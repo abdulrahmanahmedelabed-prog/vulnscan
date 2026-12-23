@@ -232,8 +232,11 @@ _PLACEHOLDER = re.compile(r"(?i)(example|sample|placeholder|changeme|your[_-]|xx
                           r"00000|12345|abcdef|aaaa|^test|_test_|^sha(?:1|256|384|512)-)")
 # Context immediately before the value that marks it as not-a-literal: templating, data URI, Go module sum,
 # SOPS-encrypted value (`ENC[AES256_GCM,data:…,iv:…]`).
-_VALUE_CONTEXT_SKIP = re.compile(r"(\$\{|\{\{|base64,|\bh1:)\s*$|ENC\[[^\]]*$")
+_VALUE_CONTEXT_SKIP = re.compile(r"(\$\{|\{\{|base64,|\bh1:|\bSH(?:A)?256:)\s*$|ENC\[[^\]]*$")
 _HEXONLY = re.compile(r"^[0-9a-fA-F]+$")
+# an identifier of five parts or more, words with short numbers (`INSTALL-av_p0600_not_used_auth_schemes_v`)
+_IDENT_PARTS = re.compile(r"^(?:[A-Za-z]+\d{0,4}|\d{1,4})(?:[-_](?:[A-Za-z]+\d{0,4}|\d{1,4})){4,}$")
+_UUID_NAME = re.compile(r"^(?:[A-Za-z]+[_-])+[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?:[_-]\w+)*$")   # physical_model_<uuid>_x
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _SLUG_SHAPE = re.compile(r"^/?[a-z0-9]+(?:[/._\-][a-z0-9]+){2,}/?$|^/?[a-z0-9._\-]*/[a-z0-9._\-/]*$")
 # A route or file path made of words (`/api/v2/users-list/ProfileSettings2`): base64 has '/' but no word segments.
@@ -389,11 +392,13 @@ def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = N
         mixed = any(c.isupper() for c in tok) and any(c.islower() for c in tok)
         if (mixed and ent >= 4.2 and len(tok) >= 40 and not _HEXONLY.match(tok) and not tok.startswith("MII")
                 and not _in_url(line, m.start()) and not _ROUTE_PATH.search(tok) and not _ETH_ADDRESS.match(tok)
-                and not _wordy(tok)):
+                and not _wordy(tok) and not _UUID_NAME.match(tok)
+                and not _IDENT_PARTS.match(tok)):
             return _sec011(rel, lineno, line, ent, "standalone high-entropy token")
     return []
 
 
+_APEX_HEX_ROW = re.compile(r"(?i)^\s*wwv_flow_\w+\.g_varchar2_table\(\d+\)\s*:=\s*'[0-9A-F]*'\s*;\s*$")
 _PEM_BEGIN = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)(CERTIFICATE|PUBLIC KEY|X509 CRL|CERTIFICATE REQUEST|"
                         r"PGP PUBLIC KEY BLOCK|PGP SIGNATURE|PGP MESSAGE|DH PARAMETERS|EC PARAMETERS)-----")
 _PEM_END = re.compile(r"-----END [A-Z0-9 ]+-----")
@@ -553,7 +558,10 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
     ctx_name = None
     script_lines = _script_lines(text) if path.suffix.lower() in (".html", ".htm", ".xhtml") else None
     all_lines = text.splitlines()
+    apex_files = "g_varchar2_table" in text
     for lineno, line in enumerate(all_lines, 1):
+        if apex_files and _APEX_HEX_ROW.match(line):
+            continue                         # a static file of an APEX export as hexadecimal: not text to search
         if lineno in wrapped_skip:
             continue                         # wrapped PL/SQL text: reported once per unit as APX022
         # PEM-armored certificates / public keys: their base64 body is public data, not a secret
