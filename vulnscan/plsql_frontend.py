@@ -1757,7 +1757,40 @@ def download_routines(texts) -> frozenset:
     for text in texts:
         for m in pat.finditer(text):
             every[m.group(1).lower()] = every.get(m.group(1).lower(), 0) + 1
-    return frozenset(n for n, k in inside.items() if every[n] == k)
+    found = frozenset(n for n, k in inside.items() if every[n] == k)
+    return _with_helpers(found, texts) if found else found
+
+
+_ROUTINE_HEAD = re.compile(r"(?im)^[ \t]*(?:procedure|function)\s+(\w+)")
+
+
+def _with_helpers(found: frozenset, texts: list) -> frozenset:
+    """`found`, plus the routines of the same package that only routines of `found` call: they write into the same file."""
+    out = set(found)
+    for pkg in {n.split(".")[0] for n in found}:
+        head = re.compile(rf"(?i)\bpackage\s+body\s+(?:\"?[\w$#]+\"?\s*\.\s*)?\"?{re.escape(pkg)}\"?\s+(?:is|as)\b")
+        callers: dict = {}                            # routine -> the routines whose text names it
+        for text in texts:
+            m = head.search(text)
+            if m is None:
+                continue
+            heads = list(_ROUTINE_HEAD.finditer(text, m.end()))
+            names = {h.group(1).lower() for h in heads}
+            for h, nxt in zip(heads, heads[1:] + [None]):
+                me = h.group(1).lower()
+                for w in re.finditer(r"(?i)(\bend\s+)?(?<![\w$#])(\w+)\b", text[h.end():nxt.start() if nxt else len(text)]):
+                    if w.group(2).lower() in names and not w.group(1):
+                        callers.setdefault(w.group(2).lower(), set()).add(me)
+        outside = {w.lower() for text in texts for w in re.findall(rf"(?i)(?<![\w$#]){re.escape(pkg)}\s*\.\s*(\w+)", text)}
+        changed = True
+        while changed:
+            changed = False
+            for name, by in callers.items():
+                full = f"{pkg}.{name}"
+                if full not in out and name not in outside and all(f"{pkg}.{c}" in out for c in by - {name}) and by - {name}:
+                    out.add(full)
+                    changed = True
+    return frozenset(out)
 
 
 def parse_plsql(text: str, columns=frozenset(), downloads=frozenset()):

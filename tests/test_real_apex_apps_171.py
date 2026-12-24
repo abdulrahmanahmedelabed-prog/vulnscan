@@ -193,7 +193,7 @@ def test_environment_files(tmp_path, name, text, sev):
 
 
 @pytest.mark.parametrize("line,found", [
-    ("os.system('cls' if os.name == 'nt' else 'clear')", False), ("os.system('clear')", False),
+    ("os.system('cls' if os.name == 'nt' else 'clear')", False), ("os.system('clear')", True),
     ("os.system('cls' if os.name == 'nt' else cmd)", True), ("os.system('rm ' + p)", True), ("os.system(cmd)", True),
     ("os.system(f'ls {p}')", True),
 ])
@@ -242,3 +242,21 @@ def test_names_that_are_not_secrets(tmp_path):
     assert _scan(tmp_path, "a.apx", f"        publicKey: {k}\n") == set()
     assert _scan(tmp_path, "c.apx", "    pushNotificationsCredentials: @App_105_Push_Notifications_Credentials\n") == set()
     assert "SEC011" in _scan(tmp_path, "b.apx", f"        privateKey: {k}\n")
+
+
+HELPER = ("create or replace package body x_pkg is\n"
+          "function enc(p varchar2) return varchar2 is\nbegin htp.p('cannot encode '||p); return p; end enc;\n"
+          "procedure dump(p varchar2) is\nbegin htp.p(enc(p)); end dump;\n%s\nend;\n/\n")
+
+
+@pytest.mark.parametrize("more,caller,rules", [
+    ("", "owa_util.mime_header('text/plain'); x_pkg.dump(:P1_X);", []),
+    ("procedure show(p varchar2) is\nbegin htp.p(htf.escape_sc(enc(p))); end show;",                 # also for a page
+     "owa_util.mime_header('text/plain'); x_pkg.dump(:P1_X); x_pkg.show(:P1_X);", ["DF013"]),
+    ("", "owa_util.mime_header('text/plain'); x_pkg.dump(:P1_X); end;\n/\n"
+         "create or replace procedure d is begin htp.p(htf.escape_sc(x_pkg.enc(:P1_X)));", ["DF013"]),
+])
+def test_a_helper_that_only_the_file_writer_calls(more, caller, rules):
+    if "show" in more:                                # `show` is called outside the download
+        caller = caller.replace(" x_pkg.show(:P1_X);", " end;\n/\ncreate or replace procedure e is begin x_pkg.show(:P1_X);")
+    assert sorted(set(_sql(HELPER % more + f"create or replace procedure c is begin {caller} end;\n/\n"))) == rules

@@ -151,7 +151,7 @@ RULES: list[Rule] = [
          _r(r"(subprocess\.(call|run|Popen|check_output|check_call)\s*\(.*shell\s*=\s*True|os\.(system|popen)\s*\()"),
          "استخدم قائمة وسائط بدون shell=True وتحقق من المدخلات.", "CWE-78", PY,
          # a command chosen among literals: os.system('cls' if os.name == 'nt' else 'clear')
-         skip=_r(r"""os\.system\s*\(\s*(['"])[\w ./-]*\1(\s+if\s+(os\.name|sys\.platform|platform\.system\(\))\s*[=!]=\s*(['"])\w+\4\s+else\s+(['"])[\w ./-]*\5)?\s*\)""")),
+         skip=_r(r"""os\.system\s*\(\s*(['"])[\w ./-]*\1\s+if\s+(?:os\.name|sys\.platform|platform\.system\(\))\s*[=!]=\s*(['"])\w+\2\s+else\s+(['"])[\w ./-]*\3\s*\)""")),
     Rule("EXE005", "high", "child_process exec with string concatenation", "تنفيذ أمر نظام من نص مُركّب",
          _r(r"\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"),
          "استخدم execFile/spawn بقائمة وسائط بدلًا من سلسلة أوامر.", "CWE-78", JS),
