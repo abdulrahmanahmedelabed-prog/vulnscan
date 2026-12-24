@@ -1228,7 +1228,11 @@ class Project:
         aliases = (self.files.get(mod) or {}).get("aliases", {})
         stores: dict = {}            # name -> number of bindings of any kind
         assigns: dict = {}           # name -> {id(assignment): value} for `name = <imported member>` inside functions
-        for n in ast.walk(tree) if tree is not None else ():
+        stack = [(tree, False)] if tree is not None else []       # (node, inside a function): one walk of the file
+        while stack:
+            n, inside = stack.pop()
+            is_fn = isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            stack.extend((ch, inside or is_fn) for ch in ast.iter_child_nodes(n))
             if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
                 stores[n.id] = stores.get(n.id, 0) + 1
             elif isinstance(n, ast.arg):
@@ -1238,11 +1242,9 @@ class Project:
             elif isinstance(n, ast.alias):
                 local = n.asname or n.name
                 stores[local] = stores.get(local, 0) + 1000
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for st in ast.walk(n):
-                    if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name) \
-                            and isinstance(st.value, (ast.Name, ast.Attribute)) and _dotted(st.value).split(".")[0] in aliases:
-                        assigns.setdefault(st.targets[0].id, {})[id(st)] = st.value
+            elif inside and isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) \
+                    and isinstance(n.value, (ast.Name, ast.Attribute)) and _dotted(n.value).split(".")[0] in aliases:
+                assigns.setdefault(n.targets[0].id, {})[id(n)] = n.value
         for local, vals in assigns.items():
             if local not in aliases and stores.get(local) == len(vals) and len({_dotted(v) for v in vals.values()}) == 1:
                 out[local] = next(iter(vals.values()))
@@ -3633,11 +3635,14 @@ class Project:
         q = idx.get(id(fn))
         chain = [fn] + [self.gfuncs[e]["node"] for e in (self.gfuncs[q]["enclosing"] if q in self.gfuncs else ())
                         if e in self.gfuncs]
+        memo = self.__dict__.setdefault("_scope_decls_cache", {})
         for scope in chain:
-            mine: dict = {}
-            for n in _scope_nodes(scope):
-                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx:
-                    mine[n.name] = idx[id(n)]       # a later declaration in the same scope wins (hoisting)
+            known = memo.get(id(scope))
+            if known is None or known[0] is not scope:
+                known = memo[id(scope)] = (scope, [n for n in _scope_nodes(scope)
+                                                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))])
+            # a later declaration in the same scope wins (hoisting)
+            mine = {n.name: idx[id(n)] for n in known[1] if id(n) in idx}
             for name, fq in mine.items():
                 out.setdefault(name, fq)
         cache[id(fn)] = (fn, out)
@@ -3817,7 +3822,12 @@ class Project:
         if info and info["enclosing"]:
             fn = info["node"]
 
+            memo = self.__dict__.setdefault("_bound_cache", {})     # one walk per function, however many it encloses
+
             def bound(f) -> set:
+                known = memo.get(id(f))
+                if known is not None and known[0] is f:
+                    return known[1]
                 a = f.args
                 names = {p.arg for p in a.posonlyargs + a.args + a.kwonlyargs}
                 names.update(x.arg for x in (a.vararg, a.kwarg) if x is not None)
@@ -3829,6 +3839,7 @@ class Project:
                         for x in ast.walk(t) if t is not None else ():
                             if isinstance(x, ast.Name):
                                 names.add(x.id)
+                memo[id(f)] = (f, names)
                 return names
 
             local = bound(fn)
@@ -5781,6 +5792,8 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 yaml_apps[rel.replace("\\", "/").rsplit("/", 1)[0] if "/" in rel.replace("\\", "/") else ""] = aid
 
     columns = pf.inert_columns(t for t in files.values() if len(t) <= 60_000_000)
+    downloads = pf.download_routines(t for r, t in files.items()
+                                     if r.lower().endswith(pf.PLSQL_EXTS + (".yaml", ".yml")) and len(t) <= 60_000_000)
 
     def yaml_app(rel):
         parts = rel.replace("\\", "/").split("/")[:-1]
@@ -5796,7 +5809,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             ranges.append((rel, b.line, b.line + b.code.count("\n"), b.label))
             delta = b.line - 1
             if b.kind.startswith("plsql"):
-                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b), columns)
+                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b), columns, downloads)
                 apex_export.anchor_wrapper_sink(b, units)
             elif b.kind == "sql":                       # static query: follow the PL/SQL functions it calls
                 units, d = pf.sql_call_units(b.code, b.unit)
@@ -5816,7 +5829,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
 
     def add_plsql_text(rel, text, delta, diag):
         """Plain PL/SQL (a .sql/.pkb file or a script inside XML): units, ORDS handlers, Java sources."""
-        units, d = pf.parse_plsql(text, columns)
+        units, d = pf.parse_plsql(text, columns, downloads)
         for u in units:
             for node in u.body:
                 pf.shift_lines(node, delta)

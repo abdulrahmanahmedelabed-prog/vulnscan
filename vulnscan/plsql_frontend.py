@@ -42,6 +42,9 @@ RAISE_APP_ERROR = {"raise_application_error", "sys.raise_application_error", "db
 HEADER_OPENERS = {"owa_util.mime_header": 1, "owa_util.status_line": 2, "owa_util.redirect_url": 1}
 HTP_WRITES = {"htp.p", "htp.prn", "htp.print", "htp.prints", "htp.ps", "sys.htp.p", "sys.htp.prn", "sys.htp.print",
               "sys.htp.prints", "sys.htp.ps"}
+TEXT_WRITE = "owa_text_write"         # lowered name of an htp call after mime_header('text/csv' …): a file, not a page
+NO_HEADER = (False, False)            # (the HTTP header is open, the response is not a page)
+_PAGE_TYPE = re.compile(r"html|xml|svg", re.I)
 HEADER_WRITE = "owa_header_write"     # lowered name of an htp call that writes an HTTP header line
 SQL_DML = {"select", "insert", "update", "delete", "merge", "with"}
 # words that may precede '(' in SQL without being a function call
@@ -84,6 +87,7 @@ _JAVA_SRC = re.compile(r"create\s+(?:or\s+replace\s+)?(?:and\s+(?:resolve|compil
 _INERT_TYPES = frozenset("""number integer int smallint pls_integer binary_integer simple_integer natural naturaln
     positive positiven signtype decimal dec numeric float real double binary_float binary_double date timestamp interval
     boolean""".split())
+_TEXT_TYPES = frozenset({"char", "varchar2", "varchar", "nchar", "nvarchar2"})
 SCALAR = "plsql_scalar"          # lowered conversion of a value to such a type; a sanitizer for injection only
 
 
@@ -271,7 +275,9 @@ class Unit:
 
 
 class Parser:
-    def __init__(self, src: str, columns=frozenset()):
+    def __init__(self, src: str, columns=frozenset(), downloads=frozenset()):
+        self.downloads = downloads       # PACKAGE.ROUTINE called only after a mime_header of a type that is not a page
+        self.package = ""
         self.columns = columns           # (TABLE, COLUMN) declared with such a type by a CREATE TABLE of the scan
         self.toks = tokenize(src, cc_branches=True)
         self.i = 0
@@ -282,8 +288,9 @@ class Parser:
         self.pending_pre: list = []
         self.cursors: dict = {}          # cursor name -> select info (for rows read through it)
         # between owa_util.mime_header(…, false) and owa_util.http_header_close: True; "maybe" when only some branches
-        # leading here opened (or closed) the header
-        self.header_open = False
+        # leading here opened (or closed) the header. Second: a mime_header with a type no browser renders as a page
+        # (text/csv, application/octet-stream …) ran on every branch
+        self.header_open = NO_HEADER
         self.inert: dict = {}            # variables in scope -> declared with a type that cannot hold text (1.7.1)
 
     # ---------------------------------------------------------------- helpers
@@ -416,6 +423,9 @@ class Parser:
             return False
         if self.t.val in _INERT_TYPES and self.peek().val not in (".", "%"):
             return True
+        if self.t.val in _TEXT_TYPES and self.peek().val == "(" and self.peek(2).val == "1" \
+                and self.peek(3).val in (")", "char", "byte"):
+            return True                               # a flag: one character holds no markup and no statement
         last, table, j = self._path(self.i, len(self.toks))
         return bool(table) and self.toks[j].val == "%" and self.toks[j + 1].val == "type" \
             and (table.upper(), last) in self.columns
@@ -470,7 +480,7 @@ class Parser:
             return Unit("anonymous", f"exec_{line}", body, line)
         if v in ("declare", "begin"):
             line = t.line
-            self.header_open = False
+            self.header_open = NO_HEADER
             body = self.parse_anonymous()
             self.anon += 1
             return Unit("anonymous", f"anonymous_block_{line}", body, line)
@@ -592,7 +602,7 @@ class Parser:
         if self.at("language", "external", "mle"):
             self.skip_to_semicolon()
             return None
-        saved, self.header_open = self.header_open, False
+        saved, self.header_open = self.header_open, (False, f"{self.package}.{name}".lower() in self.downloads)
         try:
             body = [_mk(ast.Assign, line, targets=[_name(p, line, store=True)], value=_call(SCALAR, [_name(p, line)], line))
                     for p in params if self.inert.get(p)] + self.decls_and_body(name)
@@ -711,6 +721,7 @@ class Parser:
         while not self.at("is", "as") and self.t.kind != "eof":
             self.i += 1
         self.eat()
+        self.package = name.split(".")[-1]
         self.inert = {}
         body = self.parse_decls({"begin", "end"})
         if self.opt("begin"):
@@ -888,9 +899,12 @@ class Parser:
         if name.split(".")[-1] == "raise_application_error" and name in RAISE_APP_ERROR:
             return [_mk(ast.Raise, line, exc=None, cause=None)]   # ends the block like `raise`: the guard before it holds
         self._header_state(name, call)
-        if self.header_open is True and name in HTP_WRITES:
+        is_open, plain = self.header_open
+        if is_open is True and name in HTP_WRITES:
             call.func = _name(HEADER_WRITE, line)                 # htp.p while the HTTP header is open writes a header line
-        elif self.header_open and name in HTP_WRITES:              # open on some paths only: a header line or HTML
+        elif plain and name in HTP_WRITES and not is_open:
+            call.func = _name(TEXT_WRITE, line)
+        elif is_open and name in HTP_WRITES:              # open on some paths only: a header line or HTML
             hdr = copy.deepcopy(call)
             hdr.func = _name(HEADER_WRITE, line)
             return [_mk(ast.Expr, line, value=hdr), _mk(ast.Expr, line, value=call)]
@@ -907,15 +921,21 @@ class Parser:
 
     def _merge_header(self, *states) -> None:
         """The header state after branches that ended in `states`: the same on every path, or "maybe"."""
-        self.header_open = states[0] if all(x == states[0] for x in states) else "maybe"
+        opened = {x[0] for x in states}
+        self.header_open = (opened.pop() if len(opened) == 1 else "maybe", all(x[1] for x in states))
 
     def _header_state(self, name: str, call) -> None:
         """owa_util.mime_header / status_line / redirect_url with bclose_header => false leave the HTTP header open;
         owa_util.http_header_close closes it. What htp writes in between is header text, not HTML."""
         short = name[4:] if name.startswith("sys.") else name
+        plain = self.header_open[1]
         if short == "owa_util.http_header_close":
-            self.header_open = False
+            self.header_open = (False, plain)
             return
+        if short == "owa_util.mime_header":
+            mime = next((k.value for k in call.keywords if (k.arg or "").lower() == "ccontent_type"), None) \
+                or (call.args[0] if call.args else None)
+            plain = isinstance(mime, ast.Constant) and "/" in str(mime.value) and not _PAGE_TYPE.search(str(mime.value))
         pos = HEADER_OPENERS.get(short)
         if pos is None:
             return
@@ -923,11 +943,11 @@ class Parser:
         if arg is None and len(call.args) > pos:
             arg = call.args[pos]
         if isinstance(arg, ast.Constant) and arg.value is False:
-            self.header_open = True
+            self.header_open = (True, plain)
         elif arg is None or (isinstance(arg, ast.Constant) and arg.value is True):
-            self.header_open = False                              # bclose_header => true (the default) closes it
+            self.header_open = (False, plain)                     # bclose_header => true (the default) closes it
         else:
-            self.header_open = "maybe"                            # bclose_header => l_flag: open or closed
+            self.header_open = ("maybe", plain)                   # bclose_header => l_flag: open or closed
 
     @staticmethod
     def _as_call(e, line):
@@ -1665,6 +1685,7 @@ _CREATE_TABLE = re.compile(r"\bcreate\s+(?:(?:global|private)\s+temporary\s+|imm
                            r"(?:if\s+not\s+exists\s+)?((?:\"?[\w$#]+\"?\s*\.\s*)?\"?[\w$#]+\"?)\s*\(", re.I)
 _EXPORT_QUOTES = re.compile(r"(?m)^[ \t]*'|'[ \t]*,?[ \t]*\r?$")
 _COLUMN_DEF = re.compile(r'\s*"?([A-Za-z][\w$#]*)"?\s+([A-Za-z_]+)')
+_FLAG_COLUMN = re.compile(r"(?i)n?(?:var)?char2?\s*\(\s*1\s*(?:char|byte)?\s*\)")
 _NOT_COLUMN = {"constraint", "primary", "foreign", "unique", "check", "supplemental", "period"}
 _SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.S)
 
@@ -1694,7 +1715,8 @@ def table_columns(text: str) -> list[tuple[str, str, bool]]:
         for c in (cols + ["".join(cur)]) if not depth else ():
             d = _COLUMN_DEF.match(c)
             if d and d.group(1).lower() not in _NOT_COLUMN:
-                out.append((table, d.group(1).upper(), d.group(2).lower() in _INERT_TYPES))
+                out.append((table, d.group(1).upper(), d.group(2).lower() in _INERT_TYPES
+                            or bool(_FLAG_COLUMN.match(c[d.start(2):]))))
     return out
 
 
@@ -1708,12 +1730,42 @@ def inert_columns(texts) -> frozenset:
     return frozenset(k for k, v in seen.items() if v)
 
 
-def parse_plsql(text: str, columns=frozenset()):
+_MIME_CALL = re.compile(r"\bmime_header\s*\(\s*(?:ccontent_type\s*=>\s*)?'{1,2}([\w.+\-]+/[\w.+\-]+)", re.I)
+_PKG_CALL = re.compile(r"(?<![\w$#.'])([A-Za-z][\w$#]*\.[A-Za-z][\w$#]*)\s*\(")
+_BLOCK_END = re.compile(r"(?m)^\s*(?:/\s*$|wwv_flow|create\b)|^\s*'?\s*end\s*(?:[\w$#]+\s*)?;", re.I)
+_OWN_PACKAGES = ("htp.", "htf.", "owa_", "sys.", "dbms_", "utl_", "wpg_", "apex_", "wwv_")
+
+
+def download_routines(texts) -> frozenset:
+    """package.routine whose every call in the scan comes after `owa_util.mime_header('<type that is not a page>')` in the
+    same block: what it writes with htp is the content of a file, so HTML in it is not run by the browser."""
+    texts = list(texts)
+    inside: dict = {}
+    for text in texts:
+        for m in _MIME_CALL.finditer(text):
+            if _PAGE_TYPE.search(m.group(1)):
+                continue
+            end = _BLOCK_END.search(text, m.end())
+            for c in _PKG_CALL.finditer(text, m.end(), min(end.start() if end else len(text), m.end() + 20_000)):
+                name = c.group(1).lower()
+                if not name.startswith(_OWN_PACKAGES):
+                    inside[name] = inside.get(name, 0) + 1
+    if not inside:
+        return frozenset()
+    every: dict = {}
+    pat = re.compile(r"(?<![\w$#])(" + "|".join(map(re.escape, inside)) + r")\b", re.I)
+    for text in texts:
+        for m in pat.finditer(text):
+            every[m.group(1).lower()] = every.get(m.group(1).lower(), 0) + 1
+    return frozenset(n for n, k in inside.items() if every[n] == k)
+
+
+def parse_plsql(text: str, columns=frozenset(), downloads=frozenset()):
     """Parse PL/SQL source. Returns (units, diagnostics)."""
     diag = {"language": "plsql", "statements": 0, "skipped": 0, "lines": [], "wrapped": []}
     try:
         diag["wrapped"] = wrapped_units(text)
-        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text), columns)
+        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text), columns, downloads)
         units = p.parse_program()
         diag["statements"] = p.n_statements
         diag["skipped"] = p.n_skipped

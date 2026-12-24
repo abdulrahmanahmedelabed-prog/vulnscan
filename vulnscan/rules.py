@@ -149,7 +149,9 @@ RULES: list[Rule] = [
          "تجنّب تنفيذ الأوامر؛ وإن لزم فاستخدم escapeshellarg وقائمة بيضاء.", "CWE-78", PHP),
     Rule("EXE004", "high", "Shell command built from variables (shell=True)", "أمر shell يُبنى من متغيرات (shell=True)",
          _r(r"(subprocess\.(call|run|Popen|check_output|check_call)\s*\(.*shell\s*=\s*True|os\.(system|popen)\s*\()"),
-         "استخدم قائمة وسائط بدون shell=True وتحقق من المدخلات.", "CWE-78", PY),
+         "استخدم قائمة وسائط بدون shell=True وتحقق من المدخلات.", "CWE-78", PY,
+         # a command chosen among literals: os.system('cls' if os.name == 'nt' else 'clear')
+         skip=_r(r"""os\.system\s*\(\s*(['"])[\w ./-]*\1(\s+if\s+(os\.name|sys\.platform|platform\.system\(\))\s*[=!]=\s*(['"])\w+\4\s+else\s+(['"])[\w ./-]*\5)?\s*\)""")),
     Rule("EXE005", "high", "child_process exec with string concatenation", "تنفيذ أمر نظام من نص مُركّب",
          _r(r"\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"),
          "استخدم execFile/spawn بقائمة وسائط بدلًا من سلسلة أوامر.", "CWE-78", JS),
@@ -1080,9 +1082,9 @@ def _terraform(rel, lines, out, ignore_rules):
 
 # File names that should not be committed / shipped at all.
 SENSITIVE_FILES: list[tuple[re.Pattern, str, str, str, str]] = [
-    (re.compile(r"(^|/)\.env(\.\w+)?$"), "high", "Environment file present", "ملف .env موجود داخل المشروع",
+    (re.compile(r"(^|/)\.env(\.(?!(?:example|sample|template|dist|defaults?|tpl|schema)$)\w+)?$"), "high", "Environment file present", "ملف .env موجود داخل المشروع",
      "لا تضمّن ملفات .env؛ أضفها إلى .gitignore واستخدم .env.example."),
-    (re.compile(r"(^|/)(id_rsa|id_dsa|id_ecdsa|id_ed25519)(\.pub)?$"), "critical", "SSH key file", "ملف مفتاح SSH",
+    (re.compile(r"(^|/)(id_rsa|id_dsa|id_ecdsa|id_ed25519)$"), "critical", "SSH key file", "ملف مفتاح SSH",
      "احذفه من المشروع وأبطل المفتاح."),
     (re.compile(r"\.(pem|key|p12|pfx|jks|keystore)$"), "high", "Key/certificate store file", "ملف مفتاح أو مخزن شهادات",
      "تأكد أنه لا يحوي مفتاحًا خاصًا؛ خزّن المفاتيح خارج المشروع."),

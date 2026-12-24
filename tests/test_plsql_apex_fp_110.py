@@ -129,7 +129,7 @@ def test_htp_between_mime_header_and_header_close_writes_a_header(scan):
 
 def test_header_value_with_cr_and_lf_removed_is_safe_for_the_header_only():
     src = ("create or replace procedure dl is\n  l_f varchar2(200) := v('P1_FILE');\nbegin\n"
-           "  owa_util.mime_header('text/csv', false);\n"
+           "  owa_util.mime_header('text/html', false);\n"
            "  htp.p('Content-Disposition: attachment; filename=' || replace(replace(l_f, chr(13)), chr(10), ''));\n"
            "  htp.p('X-Name: ' || replace(l_f, chr(10)));\n"
            "  owa_util.http_header_close;\n"
