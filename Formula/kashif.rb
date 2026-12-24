@@ -4,24 +4,24 @@
 class Kashif < Formula
   desc "Zero-dependency SAST with inter-procedural dataflow analysis for 12 languages"
   homepage "https://abdulrahmanahmedelabed-prog.github.io/vulnscan/"
-  version "1.7.0"
+  version "1.7.1"
   license "AGPL-3.0-only"
 
   on_macos do
     on_arm do
-      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.0/kashif-macos-arm64"
-      sha256 "28083b3d24c6379eb83c503780676f80bd2546b212233aa569bfb493d10b1a60"
+      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.1/kashif-macos-arm64"
+      sha256 "605d14f086337d73fd9eccbc1d4403e79234fc74ef3183e7347748ac15cb195c"
     end
     on_intel do
-      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.0/kashif-macos-x86_64"
-      sha256 "c16ed66c2df686b48e53d30e3987b5e76baf3e2423f3d35ded5604eed71dfff4"
+      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.1/kashif-macos-x86_64"
+      sha256 "0139ef7b5aca27fb0659437aa4aee1f1574f335c3c488281ef1c934a92cf8017"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.0/kashif-linux-x86_64"
-      sha256 "56adc711aad44b0139a7b4157a19c77b998955f451d14ce0601bb739f4af139e"
+      url "https://github.com/abdulrahmanahmedelabed-prog/vulnscan/releases/download/v1.7.1/kashif-linux-x86_64"
+      sha256 "e3066044e2bdb3165c79fefe5bbf345379958be9aba45d617bf7cb64c508afe4"
     end
   end
 
