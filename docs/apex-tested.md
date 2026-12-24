@@ -11,11 +11,20 @@ APEX 18.1 to 26.2, between 3 and 336 pages each. Every high or critical finding 
 
 | | Kashif 1.7.0 | Kashif 1.7.1 |
 |---|---:|---:|
-| Applications scanned to the end | @VDONE@ of 55 | @ZDONE@ of 55 |
-| High and critical findings | @VHI@ | @ZHI@ |
-| Of these, false positives | @VFP@ | @ZFP@ |
+| Applications scanned within ten minutes | 49 of 55 | 55 of 55 |
+| High and critical findings in those 49 | 354 | 193 |
+| Of these, false positives | 168 | 7 |
 
-@NOTE_EN@
+Kashif 1.7.1 reports nothing high or critical that 1.7.0 did not, and all 161 findings that disappeared were false.
+Over all 55 applications it reports 224 high and critical findings, 9 of them false. The slowest application took 91 seconds
+on four cores, with three scans running at once. Separate .js and .css files were left out in both cases.
+
+## On applications that were not used to change it
+
+The fixes were made on the 55 applications above, so their numbers flatter Kashif. To see what a new user can expect, we froze
+the code, drew ten more repositories at random (533 pages; `bench/apex_holdout.tsv`) and read their findings the same way:
+**5 of 31 high and critical findings were false (16%)**. Three were text that looks like a secret, one an address that is a
+constant of the application, and one a password typed by the administrator who runs an install script. They are still there in 1.7.1.
 
 ## What changed because of these applications
 
@@ -46,7 +55,7 @@ The repositories, with the exact commit of each, are in `bench/apex_corpus.tsv` 
 python bench/apex_corpus.py ~/apex-corpus
 ```
 
-It downloads the applications, scans them and prints the totals. The counts of false positives come from the manual review.
+It downloads the applications, scans them and prints the totals; `--holdout` does the same for the ten others. The counts of false positives come from the manual review.
 
 ## The applications
 
@@ -123,11 +132,20 @@ It downloads the applications, scans them and prints the totals. The counts of f
 
 | | كاشِف 1.7.0 | كاشِف 1.7.1 |
 |---|---:|---:|
-| تطبيقات اكتمل فحصها | @VDONE@ من 55 | @ZDONE@ من 55 |
-| النتائج العالية والحرجة | @VHI@ | @ZHI@ |
-| منها إنذارات كاذبة | @VFP@ | @ZFP@ |
+| تطبيقات اكتمل فحصها خلال عشر دقائق | 49 من 55 | 55 من 55 |
+| النتائج العالية والحرجة في تلك الـ 49 | 354 | 193 |
+| منها إنذارات كاذبة | 168 | 7 |
 
-@NOTE_AR@
+لا يُبلّغ كاشِف 1.7.1 عن أي نتيجة عالية أو حرجة لم يُبلّغ عنها 1.7.0، وكل النتائج التي اختفت (161) كانت كاذبة. وفي التطبيقات
+الـ 55 كلها يُبلّغ عن 224 نتيجة عالية أو حرجة، منها 9 كاذبة. استغرق أبطأ تطبيق 91 ثانية على أربعة أنوية، مع ثلاثة فحوص
+في الوقت نفسه. واستُبعدت ملفات ‎.js و‎.css المنفصلة في الحالتين.
+
+## على تطبيقات لم تُستخدم لتعديله
+
+أُجريت الإصلاحات على التطبيقات الـ 55 نفسها، فأرقامها تجامل كاشِف. ولنعرف ما يتوقعه مستخدم جديد، جمّدنا الكود وسحبنا عشوائيًا
+عشرة مستودعات أخرى (533 صفحة، في `bench/apex_holdout.tsv`) وقرأنا نتائجها بالطريقة نفسها: **5 من 31 نتيجة عالية أو حرجة
+كانت كاذبة (16%)**. ثلاث منها نصوص تشبه الأسرار، وواحدة عنوان ثابت في إعدادات التطبيق، وواحدة كلمة مرور يكتبها المدير الذي
+يشغّل سكربت التثبيت. وما زالت موجودة في 1.7.1.
 
 ## ما الذي تغيّر بسبب هذه التطبيقات
 
@@ -158,6 +176,6 @@ It downloads the applications, scans them and prints the totals. The counts of f
 python bench/apex_corpus.py ~/apex-corpus
 ```
 
-يُنزّل الأمر التطبيقات ويفحصها ويطبع المجاميع. أما أعداد الإنذارات الكاذبة فمن المراجعة اليدوية.
+يُنزّل الأمر التطبيقات ويفحصها ويطبع المجاميع، ومع `--holdout` يفعل ذلك للمستودعات العشرة الأخرى. أما أعداد الإنذارات الكاذبة فمن المراجعة اليدوية.
 
 قائمة التطبيقات كاملة في [النسخة الإنجليزية](#the-applications).

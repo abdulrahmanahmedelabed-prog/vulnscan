@@ -2,6 +2,7 @@
 
     python bench/apex_corpus.py ~/apex-corpus            # clones what is missing (about 2 GB), then scans
     python bench/apex_corpus.py ~/apex-corpus --jobs 4
+    python bench/apex_corpus.py ~/apex-corpus --holdout  # the applications that were not used to change Kashif
 
 Each application is checked out at the listed commit, so two versions of Kashif can be compared on the same code.
 Only totals are printed: these are other people's applications. The JSON reports stay in DIR/reports. A total is a
@@ -22,8 +23,8 @@ HERE = Path(__file__).resolve().parent
 SKIP = ["*.js", "*.css", "*/libs/*", "app_dist/*"]        # bundled libraries, and a built copy of the sources
 
 
-def corpus() -> list[tuple]:
-    lines = (HERE / "apex_corpus.tsv").read_text(encoding="utf-8").splitlines()
+def corpus(name: str) -> list[tuple]:
+    lines = (HERE / name).read_text(encoding="utf-8").splitlines()
     return [tuple(ln.split("\t")) for ln in lines if ln and not ln.startswith("#")]
 
 
@@ -57,10 +58,11 @@ def main() -> int:
     ap.add_argument("dir", type=Path)
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=900, help="seconds for one application")
+    ap.add_argument("--holdout", action="store_true", help="the applications of apex_holdout.tsv, not used to change Kashif")
     a = ap.parse_args()
-    reports = a.dir / "reports"
+    apps = corpus("apex_holdout.tsv" if a.holdout else "apex_corpus.tsv")
+    reports = a.dir / ("reports-holdout" if a.holdout else "reports")
     reports.mkdir(parents=True, exist_ok=True)
-    apps = corpus()
     # one repository can hold several applications: check each out once, before the scans start
     where = {repo: checkout(a.dir, repo, sha) for repo, sha in {(r[0], r[1]) for r in apps}}
     total, unfinished, slowest = collections.Counter(), [], 0.0

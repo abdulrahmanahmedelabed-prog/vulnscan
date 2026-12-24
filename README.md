@@ -354,7 +354,10 @@ applications.
 ### Oracle APEX: 55 real applications
 
 There is no labelled benchmark for APEX, so Kashif is measured on 55 published applications (2,714 pages, APEX 18.1 to
-26.2) and every high or critical finding was read by hand. @README_EN@ The review is our own, and it does not measure
+26.2) and every high or critical finding was read by hand. On the 49 that both
+versions finish within ten minutes, false positives fell from 168 of 354 findings in 1.7.0 to 7 of 193 in 1.7.1. Over all
+55, 9 of 224 are false. The fixes were made on these applications; on ten random repositories not used for that,
+5 of 31 are false (16%). The review is our own, and it does not measure
 what Kashif misses. The list, the method and the limits are in [docs/apex-tested.md](docs/apex-tested.md).
 
 ### JavaScript and TypeScript: CodeQL's labelled security tests
