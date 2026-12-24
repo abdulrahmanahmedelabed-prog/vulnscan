@@ -639,7 +639,10 @@ def _env_without_secrets(text: str) -> bool:
         if not eq or re.search(r"://[^/\s:@]*:[^@\s]+@", value):
             return False
         words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
-        if value.strip().strip("'\"") and any(w in _SECRET_WORDS or w in ("key", "pass", "salt", "dsn", "cert") for w in words):
+        value = value.strip().strip("'\"")
+        if re.fullmatch(r"\$\w+|\$\{\w+\}", value):
+            continue                                  # `DB_PASSWORD=$DB_PASSWORD`: passed through, not stored here
+        if value and any(w in _SECRET_WORDS or w in ("key", "pass", "salt", "dsn", "cert") for w in words):
             return False
     return True
 

@@ -37,6 +37,18 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/web-scanning.html"/>
   </url>
   <url>
+    <loc>https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html"/>
+  </url>
+  <url>
+    <loc>https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html?lang=ar</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://abdulrahmanahmedelabed-prog.github.io/vulnscan/apex-tested.html"/>
+  </url>
+  <url>
     <loc>https://abdulrahmanahmedelabed-prog.github.io/vulnscan/web-checks.html</loc>
   </url>
   <url>

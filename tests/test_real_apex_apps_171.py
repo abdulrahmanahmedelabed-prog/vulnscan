@@ -184,6 +184,7 @@ def test_the_address_of_a_public_picture_is_not_a_secret(tmp_path):
     (".env.example", "API_TOKEN=\n", None), (".env.sample", "", None), (".env.template", "", None),
     (".env", "SKIP_TESTS=true\nPORT=80\n", "low"), (".env", "DB_PASSWORD=x\n", "high"),
     (".env.production", "STRIPE_KEY=x\n", "high"), (".env", "URL=postgres://u:pw@h/db\n", "high"),
+    (".env", "DB_PASSWORD=$DB_PASSWORD\nA_KEY=${A_KEY}\n", "low"), (".env", "DB_PASSWORD=$ecret!1\n", "high"),
     (".env", "garbage\n", "high"), ("id_rsa.pub", "ssh-rsa AAAA\n", None),
 ])
 def test_environment_files(tmp_path, name, text, sev):
@@ -260,3 +261,13 @@ def test_a_helper_that_only_the_file_writer_calls(more, caller, rules):
     if "show" in more:                                # `show` is called outside the download
         caller = caller.replace(" x_pkg.show(:P1_X);", " end;\n/\ncreate or replace procedure e is begin x_pkg.show(:P1_X);")
     assert sorted(set(_sql(HELPER % more + f"create or replace procedure c is begin {caller} end;\n/\n"))) == rules
+
+
+def test_the_path_starts_at_the_dangerous_value_not_at_an_escaped_one():
+    fs = analyze_project({
+        "t.sql": "create table caj (id number, st varchar2(20), nom varchar2(20));\ncreate or replace procedure w is begin\n"
+                 "insert into caj(id, st, nom) values (1, :P1_X, :P1_Y); end;\n/\n",
+        "a.sql": "create or replace procedure r is\nv char(1);\nn varchar2(20);\nw varchar2(99);\nbegin\n"
+                 "select c.st, c.nom into v, n from caj c;\nw := v || 'x';\nw := w || n;\nhtp.p(w);\nend;\n/\n"})
+    assert [f.rule_id for f in fs] == ["DF024"]
+    assert "CAJ.NOM" in (fs[0].extra.get("path") or fs[0].extra.get("trace"))[0]["text"]

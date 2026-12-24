@@ -351,6 +351,12 @@ still reports false positives. In 1.7.1 the last 38 Java false positives (XSS, F
 a helper method now stays escaped when the helper returns it, a general fix made for false positives in real Oracle APEX
 applications.
 
+### Oracle APEX: 55 real applications
+
+There is no labelled benchmark for APEX, so Kashif is measured on 55 published applications (2,714 pages, APEX 18.1 to
+26.2) and every high or critical finding was read by hand. @README_EN@ The review is our own, and it does not measure
+what Kashif misses. The list, the method and the limits are in [docs/apex-tested.md](docs/apex-tested.md).
+
 ### JavaScript and TypeScript: CodeQL's labelled security tests
 
 There is no OWASP Benchmark for JavaScript, so JavaScript/TypeScript is measured on the security query tests of
@@ -835,6 +841,8 @@ app.post('/x', (req, res) => { run(req.body.c); });   // ← يُبلَّغ عن
 ```
 
 ### Oracle APEX وPL/SQL والمساعد الذكي
+
+اختُبر كاشِف على 55 تطبيق APEX حقيقيًا منشورًا؛ القائمة والأرقام والحدود في [docs/apex-tested.md](docs/apex-tested.md).
 
 يفحص كاشِف كود قاعدة بيانات Oracle وتطبيقات APEX من المصدر، لا من الموقع فقط. ضع ملفات التصدير والحزم في مجلد وافحصه:
 

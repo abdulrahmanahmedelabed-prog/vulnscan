@@ -2237,7 +2237,8 @@ class Project:
         origins = self._taints(mod, cls, node, env)
         if not origins:
             return None
-        best = min(origins, key=lambda o: self._ORIGIN_RANK.get(o[0], 9))
+        # of equals, the least-escaped one: the path shown must start at the value that is dangerous
+        best = min(origins, key=lambda o: (self._ORIGIN_RANK.get(o[0], 9), len(_safe_for(o))))
         # escaping is merged among origins of the same nature: a parameter or field next to a source is followed
         # through its own summary, so `home or os.environ.get(...)` keeps the environment's path-safety
         symbolic = best[0] in ("param", "field")
@@ -3803,8 +3804,11 @@ class Project:
                         elif _safe_for(env.tainted[nm]) - _safe_for(o):
                             # another assignment brings a less-escaped value: keep only what both were escaped for
                             old_o = env.tainted[nm]
-                            env.tainted[nm] = (old_o[0], old_o[1], _trail(old_o), _safe_for(old_o) & _safe_for(o)) \
-                                + tuple(old_o[4:])
+                            keep = old_o
+                            if old_o[0] == o[0] and o[0] not in ("param", "field"):    # show the path of the dangerous one
+                                keep = _with_step(o, _step(path, line, f"{nm} = …"))
+                            env.tainted[nm] = (keep[0], keep[1], _trail(keep), _safe_for(old_o) & _safe_for(o)) \
+                                + tuple(keep[4:])
                             changed = True
                         elif not elem and nm in env.elem:
                             env.elem.discard(nm)
