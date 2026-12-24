@@ -92,7 +92,7 @@ create or replace package body acme_plugins as
 
   procedure download_unsafe is
   begin
-    owa_util.mime_header(ccontent_type => 'text/csv', bclose_header => false);
+    owa_util.mime_header(ccontent_type => 'text/html', bclose_header => false);
     htp.p('Content-Disposition: attachment; filename=' || v('P1_FILE'));
     owa_util.http_header_close;
     htp.p('<p>' || v('P1_FILE') || '</p>');

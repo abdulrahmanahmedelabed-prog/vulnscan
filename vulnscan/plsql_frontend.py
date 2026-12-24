@@ -42,6 +42,9 @@ RAISE_APP_ERROR = {"raise_application_error", "sys.raise_application_error", "db
 HEADER_OPENERS = {"owa_util.mime_header": 1, "owa_util.status_line": 2, "owa_util.redirect_url": 1}
 HTP_WRITES = {"htp.p", "htp.prn", "htp.print", "htp.prints", "htp.ps", "sys.htp.p", "sys.htp.prn", "sys.htp.print",
               "sys.htp.prints", "sys.htp.ps"}
+TEXT_WRITE = "owa_text_write"         # lowered name of an htp call after mime_header('text/csv' …): a file, not a page
+NO_HEADER = (False, False)            # (the HTTP header is open, the response is not a page)
+_PAGE_TYPE = re.compile(r"html|xml|svg", re.I)
 HEADER_WRITE = "owa_header_write"     # lowered name of an htp call that writes an HTTP header line
 SQL_DML = {"select", "insert", "update", "delete", "merge", "with"}
 # words that may precede '(' in SQL without being a function call
@@ -78,6 +81,14 @@ _WRAPPED_END = re.compile(r"^[ \t]*/[ \t]*\r?$", re.M)
 _WRAPPED_BODY = re.compile(r"[ \t]*\r?\n(?:a000000|0)[ \t]*\r?\n(?:[^\n]*\r?\n)?(?:[ \t]*\r?\n)*abcd[ \t]*\r?$", re.M)
 _JAVA_SRC = re.compile(r"create\s+(?:or\s+replace\s+)?(?:and\s+(?:resolve|compile)\s+)?(?:noforce\s+)?java\s+source\s+named\s+"
                        r"(\"[^\"]+\"|\S+)\s+(?:as|is)\s*?\n(.*?)^\s*/\s*$", re.I | re.S | re.M)
+
+
+# declared types whose values are never text an attacker chooses
+_INERT_TYPES = frozenset("""number integer int smallint pls_integer binary_integer simple_integer natural naturaln
+    positive positiven signtype decimal dec numeric float real double binary_float binary_double date timestamp interval
+    boolean""".split())
+_TEXT_TYPES = frozenset({"char", "varchar2", "varchar", "nchar", "nvarchar2"})
+SCALAR = "plsql_scalar"          # lowered conversion of a value to such a type; a sanitizer for injection only
 
 
 class Tok:
@@ -264,7 +275,10 @@ class Unit:
 
 
 class Parser:
-    def __init__(self, src: str):
+    def __init__(self, src: str, columns=frozenset(), downloads=frozenset()):
+        self.downloads = downloads       # PACKAGE.ROUTINE called only after a mime_header of a type that is not a page
+        self.package = ""
+        self.columns = columns           # (TABLE, COLUMN) declared with such a type by a CREATE TABLE of the scan
         self.toks = tokenize(src, cc_branches=True)
         self.i = 0
         self.diagnostics: list = []
@@ -274,8 +288,10 @@ class Parser:
         self.pending_pre: list = []
         self.cursors: dict = {}          # cursor name -> select info (for rows read through it)
         # between owa_util.mime_header(…, false) and owa_util.http_header_close: True; "maybe" when only some branches
-        # leading here opened (or closed) the header
-        self.header_open = False
+        # leading here opened (or closed) the header. Second: a mime_header with a type no browser renders as a page
+        # (text/csv, application/octet-stream …) ran on every branch
+        self.header_open = NO_HEADER
+        self.inert: dict = {}            # variables in scope -> declared with a type that cannot hold text (1.7.1)
 
     # ---------------------------------------------------------------- helpers
     @property
@@ -400,6 +416,24 @@ class Parser:
                 continue
             self.i += 1
 
+    def type_is_inert(self) -> bool:
+        """The type at the cursor holds a number, a date or a boolean, never attacker-chosen text. `t.c%type`
+        is, when the scan holds the CREATE TABLE and the column is; `t%rowtype` and named types are unknown: not inert."""
+        if self.t.kind != "id":
+            return False
+        if self.t.val in _INERT_TYPES and self.peek().val not in (".", "%"):
+            return True
+        if self.t.val in _TEXT_TYPES and self.peek().val == "(" and self.peek(2).val == "1" \
+                and self.peek(3).val in (")", "char", "byte"):
+            return True                               # a flag: one character holds no markup and no statement
+        last, table, j = self._path(self.i, len(self.toks))
+        return bool(table) and self.toks[j].val == "%" and self.toks[j + 1].val == "type" \
+            and (table.upper(), last) in self.columns
+
+    def scalar(self, name: str, value, line):
+        """The value stored in variable `name`: converted when the variable is numeric / date / boolean."""
+        return _call(SCALAR, [value], line) if self.inert.get(name) else value
+
     # --------------------------------------------------------------- program
     def parse_program(self) -> list[Unit]:
         units: list[Unit] = []
@@ -446,7 +480,7 @@ class Parser:
             return Unit("anonymous", f"exec_{line}", body, line)
         if v in ("declare", "begin"):
             line = t.line
-            self.header_open = False
+            self.header_open = NO_HEADER
             body = self.parse_anonymous()
             self.anon += 1
             return Unit("anonymous", f"anonymous_block_{line}", body, line)
@@ -514,6 +548,13 @@ class Parser:
 
     # ------------------------------------------------------------ sub-programs
     def parse_subprogram(self):
+        saved, self.inert = self.inert, dict(self.inert)
+        try:
+            return self._parse_subprogram()
+        finally:
+            self.inert = saved
+
+    def _parse_subprogram(self):
         """procedure/function name[(params)] [return type] [modifiers] (is|as) decls begin … end; -> FunctionDef or None (spec)."""
         line = self.t.line
         kind = self.eat().val
@@ -561,9 +602,10 @@ class Parser:
         if self.at("language", "external", "mle"):
             self.skip_to_semicolon()
             return None
-        saved, self.header_open = self.header_open, False
+        saved, self.header_open = self.header_open, (False, f"{self.package}.{name}".lower() in self.downloads)
         try:
-            body = self.decls_and_body(name)
+            body = [_mk(ast.Assign, line, targets=[_name(p, line, store=True)], value=_call(SCALAR, [_name(p, line)], line))
+                    for p in params if self.inert.get(p)] + self.decls_and_body(name)
         finally:
             self.header_open = saved
         return _mk(ast.FunctionDef, line, name=name, args=_args(params, line), body=body or [_mk(ast.Pass, line)],
@@ -574,6 +616,9 @@ class Parser:
         names = []
         while not self.at(")") and self.t.kind != "eof":
             names.append(self.eat().val)
+            while self.at("in", "out", "nocopy"):
+                self.i += 1
+            self.inert[names[-1]] = self.type_is_inert()     # (hides an outer variable of the same name)
             self.skip_type({",", ")", ":=", "default"})
             if self.opt(":=", "default"):
                 self.parse_expr()
@@ -630,10 +675,12 @@ class Parser:
                     self.skip_to_semicolon()
                     continue
                 self.opt("constant")
+                self.inert[var] = self.type_is_inert()
                 self.skip_type({":=", "default", ";"})
                 if self.opt(":=", "default"):
                     val = self.parse_expr()
-                    out.append(_mk(ast.Assign, line, targets=[_name(var, line, store=True)], value=val))
+                    out.append(_mk(ast.Assign, line, targets=[_name(var, line, store=True)],
+                                   value=self.scalar(var, val, line)))
                 self.eat(";")
                 self.n_statements += 1
             except ParseError as e:
@@ -674,6 +721,8 @@ class Parser:
         while not self.at("is", "as") and self.t.kind != "eof":
             self.i += 1
         self.eat()
+        self.package = name.split(".")[-1]
+        self.inert = {}
         body = self.parse_decls({"begin", "end"})
         if self.opt("begin"):
             init = self.parse_block_rest()
@@ -720,10 +769,14 @@ class Parser:
 
     def parse_anonymous(self) -> list:
         out = []
-        if self.opt("declare"):
-            out.extend(self.parse_decls({"begin"}))
-        self.eat("begin")
-        out.extend(self.parse_block_rest())
+        saved, self.inert = self.inert, dict(self.inert)
+        try:
+            if self.opt("declare"):
+                out.extend(self.parse_decls({"begin"}))
+            self.eat("begin")
+            out.extend(self.parse_block_rest())
+        finally:
+            self.inert = saved
         return out
 
     def parse_block_rest(self) -> list:
@@ -846,9 +899,12 @@ class Parser:
         if name.split(".")[-1] == "raise_application_error" and name in RAISE_APP_ERROR:
             return [_mk(ast.Raise, line, exc=None, cause=None)]   # ends the block like `raise`: the guard before it holds
         self._header_state(name, call)
-        if self.header_open is True and name in HTP_WRITES:
+        is_open, plain = self.header_open
+        if is_open is True and name in HTP_WRITES:
             call.func = _name(HEADER_WRITE, line)                 # htp.p while the HTTP header is open writes a header line
-        elif self.header_open and name in HTP_WRITES:              # open on some paths only: a header line or HTML
+        elif plain and name in HTP_WRITES and not is_open:
+            call.func = _name(TEXT_WRITE, line)
+        elif is_open and name in HTP_WRITES:              # open on some paths only: a header line or HTML
             hdr = copy.deepcopy(call)
             hdr.func = _name(HEADER_WRITE, line)
             return [_mk(ast.Expr, line, value=hdr), _mk(ast.Expr, line, value=call)]
@@ -865,15 +921,21 @@ class Parser:
 
     def _merge_header(self, *states) -> None:
         """The header state after branches that ended in `states`: the same on every path, or "maybe"."""
-        self.header_open = states[0] if all(x == states[0] for x in states) else "maybe"
+        opened = {x[0] for x in states}
+        self.header_open = (opened.pop() if len(opened) == 1 else "maybe", all(x[1] for x in states))
 
     def _header_state(self, name: str, call) -> None:
         """owa_util.mime_header / status_line / redirect_url with bclose_header => false leave the HTTP header open;
         owa_util.http_header_close closes it. What htp writes in between is header text, not HTML."""
         short = name[4:] if name.startswith("sys.") else name
+        plain = self.header_open[1]
         if short == "owa_util.http_header_close":
-            self.header_open = False
+            self.header_open = (False, plain)
             return
+        if short == "owa_util.mime_header":
+            mime = next((k.value for k in call.keywords if (k.arg or "").lower() == "ccontent_type"), None) \
+                or (call.args[0] if call.args else None)
+            plain = isinstance(mime, ast.Constant) and "/" in str(mime.value) and not _PAGE_TYPE.search(str(mime.value))
         pos = HEADER_OPENERS.get(short)
         if pos is None:
             return
@@ -881,11 +943,11 @@ class Parser:
         if arg is None and len(call.args) > pos:
             arg = call.args[pos]
         if isinstance(arg, ast.Constant) and arg.value is False:
-            self.header_open = True
+            self.header_open = (True, plain)
         elif arg is None or (isinstance(arg, ast.Constant) and arg.value is True):
-            self.header_open = False                              # bclose_header => true (the default) closes it
+            self.header_open = (False, plain)                     # bclose_header => true (the default) closes it
         else:
-            self.header_open = "maybe"                            # bclose_header => l_flag: open or closed
+            self.header_open = ("maybe", plain)                   # bclose_header => l_flag: open or closed
 
     @staticmethod
     def _as_call(e, line):
@@ -896,7 +958,8 @@ class Parser:
 
     def assign(self, target, value, line) -> list:
         if isinstance(target, ast.Name):
-            return [_mk(ast.Assign, line, targets=[_name(target.id, line, store=True)], value=value)]
+            return [_mk(ast.Assign, line, targets=[_name(target.id, line, store=True)],
+                        value=self.scalar(target.id, value, line))]
         if isinstance(target, ast.Attribute):
             if _dotted(target).startswith("apex_item."):          # :P1_X := v  (session state write)
                 if target.attr == "FORWARD_LOCATION":              # ORDS: redirects the client to this URL
@@ -1119,10 +1182,10 @@ class Parser:
             targets.append(tv if ids else None)
         return {"cols": cols, "into": targets}
 
-    @staticmethod
-    def _load(table: str, col: str, line: int):
-        return _mk(ast.Attribute, line, value=_mk(ast.Attribute, line, value=_name("stored_db", line), attr=table, ctx=ast.Load()),
+    def _load(self, table: str, col: str, line: int):
+        load = _mk(ast.Attribute, line, value=_mk(ast.Attribute, line, value=_name("stored_db", line), attr=table, ctx=ast.Load()),
                    attr=col, ctx=ast.Load())
+        return _call(SCALAR, [load], line) if (table.upper(), col.upper()) in self.columns else load
 
     def _target(self, toks_, line):
         """into-target tokens (v / rec.f / :P1_X) -> assignment target."""
@@ -1131,6 +1194,10 @@ class Parser:
         if len(toks_) == 3 and toks_[0].kind == "id" and toks_[1].val == "." and toks_[2].kind == "id":
             return _mk(ast.Attribute, line, value=_name(toks_[0].val, line), attr=toks_[2].val, ctx=ast.Store())
         return None
+
+    def _into(self, target, c, line):
+        load = self._load(c[0], c[1], line)
+        return self.scalar(target.id, load, line) if isinstance(target, ast.Name) else load
 
     def row_loads(self, var: str, info: dict, line: int) -> list:
         """Rows of a cursor loop: rec.<column alias> holds the stored column value."""
@@ -1154,7 +1221,7 @@ class Parser:
                 for c, tgt in zip(info["cols"], info["into"]):
                     t = self._target(tgt, line) if (c and tgt) else None
                     if t is not None:
-                        out.append(_mk(ast.Assign, line, targets=[t], value=self._load(c[0], c[1], line)))
+                        out.append(_mk(ast.Assign, line, targets=[t], value=self._into(t, c, line)))
             elif v == "insert" and start + 2 < end and toks[start + 1].val == "into" and toks[start + 2].kind == "id":
                 table, _, j = self._path(start + 2, end)
                 if j < end and toks[j].kind == "id" and toks[j].val not in ("values", "select", "with"):
@@ -1237,7 +1304,7 @@ class Parser:
         for c, tg in zip(info["cols"], targets):
             t = self._target(tg, line) if c else None
             if t is not None:
-                out.append(_mk(ast.Assign, line, targets=[t], value=self._load(c[0], c[1], line)))
+                out.append(_mk(ast.Assign, line, targets=[t], value=self._into(t, c, line)))
         return out
 
     def sql_calls(self, start: int, end: int) -> list:
@@ -1443,6 +1510,9 @@ class Parser:
             name = args[0].value.strip().upper()
             if name.lower() not in BUILTIN_BINDS and re.match(r"^[A-Z][A-Z0-9_$#]*$", name):
                 return _item(name, line)              # v('P1_X') -> apex_item.P1_X
+        if canon in ("to_char", "standard.to_char") and len(args) > 1 and not kws \
+                and all(isinstance(a, ast.Constant) for a in args[1:]):
+            func = _name(SCALAR, line)                # to_char(d, 'DD-MON-YYYY'): a formatted date or number, not text
         return _mk(ast.Call, line, func=func, args=args, keywords=kws)
 
     def _arg_tail(self, args) -> None:
@@ -1599,17 +1669,136 @@ def blank_wrapped(text: str) -> str:
     return "\n".join(lines)
 
 
+# a file of an APEX export (an image, a font …) as hexadecimal text: `wwv_flow_imp.g_varchar2_table(7) := 'FFD8…';`
+_HEX_ROW = re.compile(r"(?im)^[ \t]*wwv_flow_\w+\.g_varchar2_table\(\d+\)[ \t]*:=[ \t]*'[0-9A-F]*'[ \t]*;[ \t]*\r?$")
+
+
 def blank_java_sources(text: str) -> str:
-    """Remove Java source blocks (keeping line numbers) so the PL/SQL parser does not trip over them."""
+    """Remove Java source blocks and the hexadecimal rows of static files (keeping line numbers) so the PL/SQL parser
+    does not trip over the first nor spend its time on the second (apex_export decodes the text files among them)."""
+    if "g_varchar2_table" in text:
+        text = _HEX_ROW.sub("", text)
     return _JAVA_SRC.sub(lambda m: "\n" * m.group(0).count("\n"), text)
 
 
-def parse_plsql(text: str):
+_CREATE_TABLE = re.compile(r"\bcreate\s+(?:(?:global|private)\s+temporary\s+|immutable\s+|blockchain\s+)?table\s+"
+                           r"(?:if\s+not\s+exists\s+)?((?:\"?[\w$#]+\"?\s*\.\s*)?\"?[\w$#]+\"?)\s*\(", re.I)
+_EXPORT_QUOTES = re.compile(r"(?m)^[ \t]*'|'[ \t]*,?[ \t]*\r?$")
+_COLUMN_DEF = re.compile(r'\s*"?([A-Za-z][\w$#]*)"?\s+([A-Za-z_]+)')
+_FLAG_COLUMN = re.compile(r"(?i)n?(?:var)?char2?\s*\(\s*1\s*(?:char|byte)?\s*\)")
+_NOT_COLUMN = {"constraint", "primary", "foreign", "unique", "check", "supplemental", "period"}
+_SQL_NOISE = re.compile(r"--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'", re.S)
+
+
+def table_columns(text: str) -> list[tuple[str, str, bool]]:
+    """(TABLE, COLUMN, its type holds no text) for every column of the CREATE TABLE statements of a script, also of
+    the installation scripts inside an APEX export (one quoted string per line)."""
+    out = []
+    for m in _CREATE_TABLE.finditer(text):
+        table = m.group(1).replace('"', "").split(".")[-1].strip().upper()
+        body = text[m.end():m.end() + 60_000]
+        if text[text.rfind("\n", 0, m.start()) + 1:m.start()].strip()[:1] == "'":
+            body = _EXPORT_QUOTES.sub("", body).replace("''", "'")
+        depth, cur, cols = 1, [], []
+        for ch in _SQL_NOISE.sub(" ", body):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if not depth:
+                    break
+            if ch == "," and depth == 1:
+                cols.append("".join(cur))
+                cur = []
+            else:
+                cur.append(ch)
+        for c in (cols + ["".join(cur)]) if not depth else ():
+            d = _COLUMN_DEF.match(c)
+            if d and d.group(1).lower() not in _NOT_COLUMN:
+                out.append((table, d.group(1).upper(), d.group(2).lower() in _INERT_TYPES
+                            or bool(_FLAG_COLUMN.match(c[d.start(2):]))))
+    return out
+
+
+def inert_columns(texts) -> frozenset:
+    """Columns every CREATE TABLE of the scan declares with a type that holds no text (two tables of one name in
+    different schemas must agree)."""
+    seen: dict = {}
+    for text in texts:
+        for table, col, inert in table_columns(text):
+            seen[(table, col)] = seen.get((table, col), True) and inert
+    return frozenset(k for k, v in seen.items() if v)
+
+
+_MIME_CALL = re.compile(r"\bmime_header\s*\(\s*(?:ccontent_type\s*=>\s*)?'{1,2}([\w.+\-]+/[\w.+\-]+)", re.I)
+_PKG_CALL = re.compile(r"(?<![\w$#.'])([A-Za-z][\w$#]*\.[A-Za-z][\w$#]*)\s*\(")
+_BLOCK_END = re.compile(r"(?m)^\s*(?:/\s*$|wwv_flow|create\b)|^\s*'?\s*end\s*(?:[\w$#]+\s*)?;", re.I)
+_OWN_PACKAGES = ("htp.", "htf.", "owa_", "sys.", "dbms_", "utl_", "wpg_", "apex_", "wwv_")
+
+
+def download_routines(texts) -> frozenset:
+    """package.routine whose every call in the scan comes after `owa_util.mime_header('<type that is not a page>')` in the
+    same block: what it writes with htp is the content of a file, so HTML in it is not run by the browser."""
+    texts = list(texts)
+    inside: dict = {}
+    for text in texts:
+        for m in _MIME_CALL.finditer(text):
+            if _PAGE_TYPE.search(m.group(1)):
+                continue
+            end = _BLOCK_END.search(text, m.end())
+            for c in _PKG_CALL.finditer(text, m.end(), min(end.start() if end else len(text), m.end() + 20_000)):
+                name = c.group(1).lower()
+                if not name.startswith(_OWN_PACKAGES):
+                    inside[name] = inside.get(name, 0) + 1
+    if not inside:
+        return frozenset()
+    every: dict = {}
+    pat = re.compile(r"(?<![\w$#])(" + "|".join(map(re.escape, inside)) + r")\b", re.I)
+    for text in texts:
+        for m in pat.finditer(text):
+            every[m.group(1).lower()] = every.get(m.group(1).lower(), 0) + 1
+    found = frozenset(n for n, k in inside.items() if every[n] == k)
+    return _with_helpers(found, texts) if found else found
+
+
+_ROUTINE_HEAD = re.compile(r"(?im)^[ \t]*(?:procedure|function)\s+(\w+)")
+
+
+def _with_helpers(found: frozenset, texts: list) -> frozenset:
+    """`found`, plus the routines of the same package that only routines of `found` call: they write into the same file."""
+    out = set(found)
+    for pkg in {n.split(".")[0] for n in found}:
+        head = re.compile(rf"(?i)\bpackage\s+body\s+(?:\"?[\w$#]+\"?\s*\.\s*)?\"?{re.escape(pkg)}\"?\s+(?:is|as)\b")
+        callers: dict = {}                            # routine -> the routines whose text names it
+        for text in texts:
+            m = head.search(text)
+            if m is None:
+                continue
+            heads = list(_ROUTINE_HEAD.finditer(text, m.end()))
+            names = {h.group(1).lower() for h in heads}
+            for h, nxt in zip(heads, heads[1:] + [None]):
+                me = h.group(1).lower()
+                for w in re.finditer(r"(?i)(\bend\s+)?(?<![\w$#])(\w+)\b", text[h.end():nxt.start() if nxt else len(text)]):
+                    if w.group(2).lower() in names and not w.group(1):
+                        callers.setdefault(w.group(2).lower(), set()).add(me)
+        outside = {w.lower() for text in texts for w in re.findall(rf"(?i)(?<![\w$#]){re.escape(pkg)}\s*\.\s*(\w+)", text)}
+        changed = True
+        while changed:
+            changed = False
+            for name, by in callers.items():
+                full = f"{pkg}.{name}"
+                if full not in out and name not in outside and all(f"{pkg}.{c}" in out for c in by - {name}) and by - {name}:
+                    out.add(full)
+                    changed = True
+    return frozenset(out)
+
+
+def parse_plsql(text: str, columns=frozenset(), downloads=frozenset()):
     """Parse PL/SQL source. Returns (units, diagnostics)."""
     diag = {"language": "plsql", "statements": 0, "skipped": 0, "lines": [], "wrapped": []}
     try:
         diag["wrapped"] = wrapped_units(text)
-        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text))
+        p = Parser(blank_wrapped(blank_java_sources(text)) if diag["wrapped"] else blank_java_sources(text), columns, downloads)
         units = p.parse_program()
         diag["statements"] = p.n_statements
         diag["skipped"] = p.n_skipped

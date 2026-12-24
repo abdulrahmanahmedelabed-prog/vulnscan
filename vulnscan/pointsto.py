@@ -101,7 +101,9 @@ class PointsTo:
         self._layout_cache: dict = {}
         self._readers: dict = {}         # pointer node -> constraints that read it (worklist solver)
         self._field_watch: dict = {}     # ("f", id(obj), attr) -> loads to re-run when the field grows
-        self._fw_seen: set = set()
+        self._fw_seen: set = set()       # (node, call) already registered as a reader
+        self._load_done: dict = {}       # id(load) -> base objects whose field it already reads
+        self._dirty: dict = {}           # id(load) -> fields that grew since it last ran
         self._pending: deque = deque()
         self._queued: set = set()        # ids of constraints currently in the worklist
         self.timed_out = False
@@ -616,6 +618,8 @@ class PointsTo:
                 self._queue_all(rd)
             fw = self._field_watch.get(key)
             if fw:
+                for cc in fw:
+                    self._dirty.setdefault(id(cc), set()).add(key)
                 self._queue_all(fw)
         return grew
 
@@ -643,16 +647,21 @@ class PointsTo:
                 _, base, attr, dst = cc
                 bo = pts.get(base)
                 if bo:
+                    # only what changed since the last run: sets never shrink, so the rest is in dst already
                     acc = set()
-                    for o in bo:
+                    done = self._load_done.get(id(cc))
+                    if done is None:
+                        done = self._load_done[id(cc)] = set()
+                    new = bo - done
+                    done |= new
+                    for o in new:
                         fk = ("f", id(o), attr)
                         fo = pts.get(fk)
                         if fo:
                             acc |= fo
-                        mark = (fk, id(cc))
-                        if mark not in self._fw_seen:
-                            self._fw_seen.add(mark)
-                            self._field_watch.setdefault(fk, []).append(cc)
+                        self._field_watch.setdefault(fk, []).append(cc)
+                    for fk in self._dirty.pop(id(cc), ()):
+                        acc |= pts[fk]
                     self._grow(dst, acc)
             elif kind == "store":
                 _, base, attr, src = cc
@@ -677,6 +686,8 @@ class PointsTo:
         self._readers = {}
         self._field_watch = {}
         self._fw_seen = set()
+        self._load_done = {}
+        self._dirty = {}
         self._pending.clear()
         self._queued.clear()
 

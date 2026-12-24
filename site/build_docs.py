@@ -6,8 +6,9 @@ Usage:
 
 Writes docs.html (README.md), changelog.html (CHANGELOG.md), security.html
 (SECURITY.md), license.html (LICENSE), privacy.html (PRIVACY.md),
-web-scanning.html (docs/web-scanning.md) and web-checks.html (docs/web-checks.md,
-with one anchor per rule: web-checks.html#WEB101) next to index.html, and copies
+web-scanning.html (docs/web-scanning.md), apex-tested.html (docs/apex-tested.md)
+and web-checks.html (docs/web-checks.md, with one anchor per rule:
+web-checks.html#WEB101) next to index.html, and copies
 the images the README uses (docs/...) into DIR/docs/. Run at deploy time
 (.github/workflows/pages.yml) so the pages always match the repository; the
 outputs are build products and are not committed.
@@ -52,6 +53,7 @@ PAGES = {
     "PRIVACY.md": "privacy.html",
     "docs/web-scanning.md": "web-scanning.html",
     "docs/web-checks.md": "web-checks.html",
+    "docs/apex-tested.md": "apex-tested.html",
 }
 # a web rule id in the first cell of a docs/web-checks.md table row: that row gets the id as its anchor
 RULE_ID = re.compile(r"WEB(?:\d{3}|-[a-z][a-z0-9-]*)")
@@ -884,6 +886,8 @@ UI = {
         "web-scanning.desc": "What the Kashif passive web scanner sends, its profiles and limits, the reports, CI use with SARIF and exit codes, policy files, what a passive scan cannot find, and upgrading from 1.0.",
         "web-checks.title": "Passive web checks — Kashif (vulnscan)",
         "web-checks.desc": "Every rule of the Kashif passive web scanner with its severity, confidence, CWE, OWASP WSTG and ASVS mappings, and copy-paste fixes for 18 platforms.",
+        "apex-tested.title": "Tested on real Oracle APEX applications — Kashif (vulnscan)",
+        "apex-tested.desc": "The 55 published Oracle APEX applications Kashif is measured on, the false positives before and after, what the numbers do not say, and how to repeat the measurement.",
         "ar.note": "This document is written in Arabic.",
     },
     "ar": {
@@ -907,6 +911,8 @@ UI = {
         "web-scanning.desc": "ما يرسله فاحص المواقع السلبي في كاشِف، وأنماط الفحص وحدودها، والتقارير، والاستخدام في CI مع SARIF ورموز الخروج، وملف السياسة، وما لا يكشفه الفحص السلبي، والترقية من 1.0.",
         "web-checks.title": "فحوص الويب السلبية — كاشِف (vulnscan)",
         "web-checks.desc": "كل قواعد فاحص المواقع السلبي في كاشِف بخطورتها وثقتها وربطها بـ CWE وOWASP WSTG وASVS، وإصلاحات جاهزة للنسخ لـ 18 منصةً.",
+        "apex-tested.title": "مُختبَر على تطبيقات Oracle APEX حقيقية — كاشِف (vulnscan)",
+        "apex-tested.desc": "تطبيقات Oracle APEX المنشورة الـ 55 التي يُقاس عليها كاشِف، والإنذارات الكاذبة قبل وبعد، وما لا تعنيه الأرقام، وكيف تعيد القياس.",
         "ar.note": "هذا المستند مكتوب بالعربية.",
     },
 }
@@ -1383,6 +1389,7 @@ def main(argv: list[str] | None = None) -> int:
         "privacy.html": build_arabic_doc(out, version, "PRIVACY.md", "privacy.html"),
         "web-scanning.html": build_halves(out, version, "docs/web-scanning.md", "web-scanning.html"),
         "web-checks.html": build_web_checks(out, version),
+        "apex-tested.html": build_halves(out, version, "docs/apex-tested.md", "apex-tested.html"),
     }
     for name, content in pages.items():
         # the only github.com link these pages may carry is the header's "GitHub" button

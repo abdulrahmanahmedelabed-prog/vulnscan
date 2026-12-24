@@ -727,6 +727,14 @@ def _finding(rule, sev, title, title_ar, rel, line, snippet, advice, cwe, label)
     return f
 
 
+_PAGE_ITEM = re.compile(r"P\d+_")
+
+
+def _in_line_comment(before: str) -> bool:
+    """Is the text after `before`, on the same line of SQL or PL/SQL, inside a `--` comment?"""
+    return "--" in re.sub(r"'[^']*'", "", before)
+
+
 def _subst_findings(block: Block, rel: str) -> list[Finding]:
     out = []
     for k, ln in enumerate(block.code.split("\n")):
@@ -735,6 +743,8 @@ def _subst_findings(block: Block, rel: str) -> list[Finding]:
             if item in BUILTIN_SUBST or item.startswith("APP_TEXT$"):
                 continue
             line = block.line + k
+            if block.kind.startswith(("sql", "plsql")) and not _PAGE_ITEM.match(item) and _in_line_comment(ln[:m.start()]):
+                continue                             # `-- plain &ITEM. substitution`: explains the syntax, names no page item
             if block.kind in ("sql", "plsql", "plsql_decls", "plsql_fn", "plsql_fn_sql", "plsql_fn_html", "plsql_expr"):
                 code_kind = "SQL" if block.kind == "sql" else "PL/SQL"
                 out.append(_finding("APX001", "high", f"Substitution string &{item}. inside {code_kind}",

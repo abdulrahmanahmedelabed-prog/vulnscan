@@ -108,6 +108,11 @@ class Package:
     forward: set = field(default_factory=set)
 
 
+# `clear_auth_notice`, `delete_user_roles`: about authorization, but no check
+_NOT_CHECK = ("get_", "set_", "log_", "write_", "clear_", "reset_", "show_", "print_", "render_", "send_", "save_",
+              "delete_", "remove_", "create_", "add_", "insert_", "update_", "normalize_", "format_")
+
+
 def _looks_auth(canon: str) -> bool:
     """A callee name that reads as an authorization / access check (any case, schema-qualified or not)."""
     canon = canon.lower()
@@ -123,7 +128,7 @@ def _looks_auth(canon: str) -> bool:
     if m and _ACCESS_RELATED.search(m.group(1)):
         return True
     words = [w for part in canon.split(".") for w in part.split("_") if w]
-    return any(_AUTH_WORD.search(w) for w in words) and not last.startswith(("get_", "set_", "log_", "write_"))
+    return any(_AUTH_WORD.search(w) for w in words) and not last.startswith(_NOT_CHECK)
 
 
 def _qualified(toks, j):

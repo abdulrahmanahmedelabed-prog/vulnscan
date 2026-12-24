@@ -1,0 +1,58 @@
+# Published Oracle APEX applications Kashif is measured on: repository, commit, folder, APEX versions, pages,
+# and a pattern to leave out (older copies of the same application)
+# Pages are the distinct pages in the export files. The code is not copied here; it stays under its own licences.
+600ner70/PTW_LV	0af026bfc5a2031a89a46919ffd512201e95309d	.	24.2,26.1	46	multiPermitVersionChanges
+Aftorres02/OracleAPEX-ErrorShield	4b3fb9e099944271722acd45d14e6891c0f813df	.	26.1	28
+cxuOSU/osu-osfa-apex-application	37bb1184873ba5fe6406de157dc8ffbee8126858	.	19.1	125
+denioflavio/apex-auth-lab-google-ords	f683f5f35512fff7f80219ce2f6c568ac16d6dfc	.	24.2	7
+Dunnnan/System-Biblioteczny	bb29d7b2215db67b870639d0494605271b065f50	.	24.1	45
+eliassidnawy/RMS	4f9b41ff30ada36bfe653d9f5e3daee13658d600	.	23.2	10
+este6an13/oracle-apex-fixed-assets-app	904a34f0855a35032075f52e86b54b8ae38fadb1	.	20.1	35
+flowsforapex/apex-flowsforapex	ea5d7bb918bee63d32c4d8fa7f023494d4a4f465	.	22.1,24.1	63
+giusepperainone/healthcare-project	22baf64183cef6355d4901ba306c0830a5d27d72	.	24.2	9
+goncalodoliveira/Sports-Betting-DB	95ce6bdc568649b1e32930df8aba19623c312a6c	.	24.1	13
+hhudson/background_processing	8fad1b4d3d66c03e376a6d70d968dbf13e293e0b	.	21.1	6	f220.sql
+hhudson/code_standard_tracking	896af019fc6e108f9366cf4883dd614754316656	.	21.1,21.2	47	f130.sql
+Hritik-del/Connecto	c4352342d3e38922b73944ce392c9d826338e493	.	23.1	3
+icerstop/apteka-apex	e9350d43ac9ae5ffc06f0084ccc04ef0f60106d2	.	24.1	32
+Indirachunduri/Helpdesk-Ticketing-Application	0b6e46da42660f3fc04713cd63edd1204f17b695	f110	20.2	336
+insum-labs/translate-apex	8d2845eb114a3fe358bf5979e5953a17bc39fc5b	.	21.1	11	f123.sql
+iwanhe/pandawa	c07ec18259b1c4ffe16b79e4d7f0ae97fec11106	frits	24.1	43
+iwanhe/pandawa	c07ec18259b1c4ffe16b79e4d7f0ae97fec11106	incident-tracking	20.2,24.2	158	f101.sql
+iwanhe/pandawa	c07ec18259b1c4ffe16b79e4d7f0ae97fec11106	p-track	18.1,24.2	233	f114.sql
+JackNoArms/SISAP	7fa6a9b2fe11b544280ea1c853a6492d70549049	.	23.1	42
+jariolaine/apex-blog	5c94cf5909ec44ddc655eec765400e6b5387008c	.	24.1	49
+jdoppelreiter/apex_ai_agent	2e8d9b565511cdeca78c13e171e221e6d238f258	.	24.2	16
+jkvetina/core	48681b8e31e7651aa6cd4f24e361540d335be98d	.	22.1	34	f7?0.sql
+jkvetina/MASTER	c6b5a3383d5fa8846d56e16451465a546bb22a3b	.	23.2,24.1	39
+jkvetina/PMP	7de23d6ab60fb6fbafdf0ba5fb8371a2d58f4eaa	.	20.2	9	f1000.sql
+jkvetina/Quiz-Engine	0987f1f4ce396d0c2803738c9ed6e064e9a7fed5	.	22.1	9	f666.sql
+jkvetina/TRIPS	85db0cb1da28c28c4562d1f514670f4347eaacd3	.	23.1	7	f765.sql
+jpromocion/apex-j-imputador	cf77f15392ed714e68378722897776ba855bbffa	.	22.1	12
+jpromocion/apex-j-recetario	df78b5eb7dc20970c5c76c54128b9fcbad9b7bbe	.	26.1	22
+jpromocion/fantasy-total-j	4d97779bb44a314cd18f8857e97c0b84c99d44ae	.	26.1	34
+ju81br/people_oracle_apex	54d0475589e79d57c2c3351c8105306c613ba8ab	.	24.2	11
+juh-rr/Pousada-Ypua	0284cfe782434948a6eed7564ea6c1b89f3e0fb5	.	24.1	23
+Jurklein/aloia_forum	a172f3f245b72b41074fa9020eba42b676a0edbf	.	23.1,24.1	25
+MAASiveEUProject/maasive	86d0ae673e296e3efba8b2beb325332ca20be450	.	24.2	100
+mmelgarejogit/TP-IS2	811c9658bf3de82a1b5a37da0dabfc176bff51c9	.	24.2	70
+mt-ag/apex-excel-gateway	c64b09927bdbf1ce0dfcfa5f7fecec6f9d104ff1	.	21.1,21.2	48	excel_gateway_for_oracle_apex.sql
+mt-ag/quasto	2694a77c7b4ca40db5c47b24aed197a97b7849b9	.	23.2,24.1	13	f141.sql
+ntamen1977/leave-management-apex	6cb009f11042ca96fd0e9185c71c201eadab3ab5	.	24.2	13
+OanaSpatacean/Train_ticket_management	3202d7b04901ac935b56779272cb6911aad5d512	.	23.1	15
+OliverLemm/apex-visualizer	cb92317c91ca73e5f1c0d5adc62ca78a869ea45b	.	20.2,24.1,24.2,26.1,26.2	34	apex_visualizer.sql
+oracle-devrel/oci-ai-industry-dbsolutions	f8029b2c8e517b51ae10ce3752456fd22496c402	ai-for-financialservices/source	24.2	132
+oracle-samples/apex-sert	57af81d3c1539dc77b7e4ce383292339254adbb9	.	24.2	108
+praveensehgal/apex-feedback-hub	8277cdb9bc8ba9ba1203adb7559d951476fe2be6	.	24.2	35
+Pretius/pretius-apex-lifecycle-aligned-sample-customers	6b1274e9876094039cf1845ff903ff9c57b54c74	.	22.1	132
+riskpy/risk	cf1caa5b0fcc8e2934e60a7a7b86aca9e74781fe	.	24.1	18
+RonnyWeiss/APEX-Material-BI-Dashboard	4203c32e8c20341fd6f48aa8c30de4ce323e9902	.	21.2	11
+Saibot01/SolSGE	3665e0eedf1d7b68682c927d5ebd770b3a50b72e	.	24.2	157	export-prev
+SebastianZlotek/Online-store-using-Oracle-Apex	30c0ac9432de21c3ad1fe33aea43df2b3aa2969b	.	22.2	28
+Shr3yash/AI-Driven-Site-Feasibility	7630d5b36ec3e969d6f9320d2d557450d36756f5	.	24.2	10
+thatslimdude/HOSPITAL-MANAGEMENT-SYSTEM-SYSTEM	d7b3d8528e0b7d74f2fa893ffb3c441b79081b01	.	24.2	22
+uhellstr/formula1-statistics-database	ce2fd38311956fcca3282d4afd5609a2d5e29176	.	23.1	33
+United-Codes/uc_ai	f9a0ab8115513b989e133cd59088ab71b5bd8f24	.	24.2	26
+Waseam2/oracle-apex-application	1d8d991dad65353b3db409613a9aacbd5392bbe5	.	22.1,23.2	51
+zorantica/dome	f9f24bd4938e55839f6209fcfd42a60bdb365c35	.	19.2	64
+zzedgat2012/aureo	aff17bddc8daf874c370768c9cd55b4d138615fc	.	26.1	12
