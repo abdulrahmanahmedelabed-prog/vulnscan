@@ -271,3 +271,21 @@ def test_the_path_starts_at_the_dangerous_value_not_at_an_escaped_one():
                  "select c.st, c.nom into v, n from caj c;\nw := v || 'x';\nw := w || n;\nhtp.p(w);\nend;\n/\n"})
     assert [f.rule_id for f in fs] == ["DF024"]
     assert "CAJ.NOM" in (fs[0].extra.get("path") or fs[0].extra.get("trace"))[0]["text"]
+
+
+def test_minified_copies_in_an_export_are_not_analysed_twice():
+    from vulnscan.taint import _is_bundle
+    line = "eval(location.hash);"
+    assert _is_bundle("f.sql!p/a.min.js", line, {"f.sql!p/a.js": "", "f.sql!p/a.min.js": line})
+    assert not _is_bundle("f.sql!p/a.min.js", line, {"f.sql!p/a.min.js": line})
+    assert not _is_bundle("f.sql!p/a.js", line, {"f.sql!p/a.js": line})
+    assert _is_bundle("f.sql!p/lib.js", line * 20_000, {})
+
+
+@pytest.mark.parametrize("text,found", [
+    ("registry=https://registry.npmjs.org/\nsave-exact=true\n", False), ("//r.io/:_authToken=${NPM_TOKEN}\n", False),
+    ("//r.io/:_authToken=npm_x1\n", True), ("_auth = dTpw\n", True), ("registry=https://u:pw@r.io/\n", True),
+    ("# _auth=x\n", False),
+])
+def test_npmrc_with_and_without_a_login(tmp_path, text, found):
+    assert ("FILE004" in _scan(tmp_path, ".npmrc", text)) is found

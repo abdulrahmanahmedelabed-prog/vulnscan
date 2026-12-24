@@ -629,6 +629,10 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
     return findings
 
 
+# a login stored in .npmrc: `//host/:_authToken=…`, `_auth=…`; `${NPM_TOKEN}` is read from the environment
+_NPM_LOGIN = re.compile(r"(?im)^[^#;\n]*(?:_auth(?:token)?|_password|password|token)\s*=\s*(?!\s*['\"]?\$\{)\S|://[^/\s:@]*:[^@\s]+@")
+
+
 def _env_without_secrets(text: str) -> bool:
     """Every setting of an environment file has a name that is not a secret's (SKIP_TESTS=true) and no URL password."""
     for line in text.splitlines():
@@ -656,6 +660,8 @@ def scan_sensitive_names(rel: str, ignore_rules: set[str], raw: bytes | None = N
         if pat.search(rel):
             if i == 1 and raw is not None and len(raw) <= 200_000 and _env_without_secrets(_decode_text(raw)):
                 sev = "low"                  # settings only: still better left out, but nothing leaked
+            if rel.endswith(".npmrc") and raw is not None and len(raw) <= 200_000 and not _NPM_LOGIN.search(_decode_text(raw)):
+                continue                     # registry and install options only
             out.append(Finding(rid, sev, title, title_ar, rel, 0, "(file name)", advice, "CWE-538"))
     return out
 

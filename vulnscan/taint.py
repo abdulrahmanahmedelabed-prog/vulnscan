@@ -3622,6 +3622,10 @@ class Project:
             hit = cache[mod] = (len(self.gfuncs), dups)
         return hit[1]
 
+    def _own_funcs(self, q, idx) -> dict:
+        return {n.name: idx[id(n)] for n in _scope_nodes(self.gfuncs[q]["node"])
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx}
+
     def _js_scope_funcs(self, fn) -> dict:
         """JavaScript: name -> qual of the functions declared in `fn` and in the functions around it (the nearest
         declaration wins), so `run(x)` calls the `run` of its own handler, not one of the same name elsewhere."""
@@ -3634,18 +3638,19 @@ class Project:
             idx = self.__dict__["_fn_qual"] = {id(i["node"]): q for q, i in self.gfuncs.items()}
         out: dict = {}
         q = idx.get(id(fn))
-        chain = [fn] + [self.gfuncs[e]["node"] for e in (self.gfuncs[q]["enclosing"] if q in self.gfuncs else ())
-                        if e in self.gfuncs]
-        memo = self.__dict__.setdefault("_scope_decls_cache", {})
-        for scope in chain:
-            known = memo.get(id(scope))
-            if known is None or known[0] is not scope:
-                known = memo[id(scope)] = (scope, [n for n in _scope_nodes(scope)
-                                                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))])
-            # a later declaration in the same scope wins (hoisting)
-            mine = {n.name: idx[id(n)] for n in known[1] if id(n) in idx}
-            for name, fq in mine.items():
-                out.setdefault(name, fq)
+        around = [e for e in (self.gfuncs[q]["enclosing"] if q in self.gfuncs else ()) if e in self.gfuncs]
+        # a later declaration in the same scope wins (hoisting)
+        mine = {n.name: idx[id(n)] for n in _scope_nodes(fn)
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx}
+        outer: dict = {}
+        if around:
+            nearest = self.gfuncs[around[0]]
+            if around[1:] == [e for e in nearest["enclosing"] if e in self.gfuncs] and nearest["node"] is not fn:
+                outer = self._js_scope_funcs(nearest["node"])      # shared, not copied, by every function in that scope
+            else:
+                for e in reversed(around):
+                    outer = {**outer, **self._own_funcs(e, idx)}
+        out = {**outer, **mine} if mine else outer
         cache[id(fn)] = (fn, out)
         return out
 
@@ -4787,8 +4792,12 @@ class Project:
         return origin[1]
 
     def _suppressed(self, path, line) -> bool:
-        lines = self.lines_by_path.get(path) or []
-        return 0 < line <= len(lines) and bool(SUPPRESS.search(lines[line - 1]))
+        memo = self.__dict__.setdefault("_suppressed_cache", {})       # a minified line is long and asked about often
+        hit = memo.get((path, line))
+        if hit is None:
+            lines = self.lines_by_path.get(path) or []
+            hit = memo[(path, line)] = 0 < line <= len(lines) and bool(SUPPRESS.search(lines[line - 1]))
+        return hit
 
     def _emit(self, si, path, line, origin, callee, deep):
         if self._suppressed(path, line) or (deep and self._suppressed(deep[1], deep[2])):
@@ -4826,6 +4835,15 @@ def _module_name(rel: str) -> str:
     rel = rel[:-3] if rel.endswith(".py") else rel
     rel = rel[:-9] if rel.endswith("/__init__") else rel
     return rel.replace("/", ".")
+
+
+def _is_bundle(path: str, text: str, others) -> bool:
+    """A minified file stored in an APEX export that is a library, or a copy of a readable file stored next to it. A small
+    minified file on its own is analysed: it may be all there is of a plug-in's own code."""
+    small = path.lower().endswith(".min.js")
+    if not small and not any(len(line) > 5000 for line in text.splitlines()[:50]):
+        return len(text) > 600_000
+    return len(text) > 200_000 or (small and path[:-7] + ".js" in others)
 
 
 def _language(rel: str) -> str | None:
@@ -5931,6 +5949,8 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
         for mname, rel, tree in js_trees:
             jproj.add_file(mname, rel, texts[rel], tree=tree, lines=shared_lines[rel])
         for vpath, content in js_files.items():
+            if _is_bundle(vpath, content, js_files):
+                continue
             jproj.add_file(js_frontend.module_name(vpath.replace("!", "/")), vpath, content, tree=js_frontend.parse_js(content, vpath))
         jproj.build()
         findings.extend(jproj.report())
