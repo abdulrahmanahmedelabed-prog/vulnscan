@@ -383,8 +383,7 @@
     "utl_file.fcopy",
     "bfilename",
     "dbms_lob.loadfromfile",
-    "dbms_lob.fileopen",
-    "xmltype.createxml"
+    "dbms_lob.fileopen"
    ],
    "title": "Tainted data reaches a server file path",
    "title_ar": "بيانات غير موثوقة تصل إلى مسار ملف على الخادم",
@@ -461,6 +460,7 @@
   }
  ],
  "sanitizers": [
+  "plsql_scalar",
   "dbms_assert.enquote_literal",
   "dbms_assert.enquote_name",
   "dbms_assert.simple_sql_name",

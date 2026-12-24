@@ -1,0 +1,12 @@
+# Ten more repositories, drawn at random after the 1.7.1 code was frozen and never used to change it (format: apex_corpus.tsv)
+flexagon9/demo	46a0113b7a21a3f3dbef9bfd2aa7d6943b625939	APEX	5.0	14
+flexagon9/demo	46a0113b7a21a3f3dbef9bfd2aa7d6943b625939	APEXV2	19.1	113
+erickjones2/apexdemo	7355b2539ce391fd9cfb59f9d999c7b734ff3547	.	24.1	103
+ShayneJaya/starter-project	9813176bfacc398155c1e949b0ff26e9abf73009	.	24.1,24.2	177	apex/f???.sql
+alvarofonteles/restful-services-in-oracle-apex	98accba904df87c0135ebf28df1ae34bb29b561d	.	24.1	5	scripts/f100.sql
+fertorresfs/univesp_pi3	7ba789e301cda54e92db8673fcd803ea4f7830c9	.	24.2	8	application/f133410.sql
+fertorresfs/univesp_pi	60aba181b94e9d3b178bdb2dee6194f146d202eb	.	24.1	8
+BillyBolton/liquibase-apex	93a60667e701ff94c841e985182b8dafa368cf5d	.	23.2	74
+khalidh/gestion-com-specify	96194da75b9512eb41a13718f04095a93a4499dd	.	24.2	4
+LennieRimmer/the-hub	5576c3a1183f9699ad4fa95cdeca0f8f700dbbae	.	26.1	3
+B1nturi/CSE347	082930a0b2709abc3ae052df11ebcc6059cd266f	.	24.1	24

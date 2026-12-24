@@ -51,7 +51,7 @@ def _r(pat: str, flags: int = 0) -> re.Pattern:
 
 # SEC004 skips: placeholders, environment lookups, interpolation ...
 _SEC004_SKIP_HEAD = (r"""(?i)(example|sample|placeholder|changeme|your[_-]|xxx+|\$\{|\{\{|<[a-z_]+>|os\.environ|getenv|process\.env|"""
-                     r"""dummy|test|fake|mock|redacted|\*{3,}|"""
+                     r"""dummy|test|fake|mock|redacted|\*{3,}|(--|//|\#)[^'"]*\be\.g\.|"""
                      r"""[:=]\s*['"]\$[A-Za-z_]\w*['"]|""")      # PHP / shell interpolation: password = '$pass_new'
 # ... a label table entry (i18n, column names): "secret": "secret" / 'password' => 'Password'. The key must be quoted: an
 # XML attribute or an assignment `password="password"` is a real (weak) credential. A quoted key whose value is that
@@ -122,7 +122,7 @@ RULES: list[Rule] = [
             r"|dop_v1_[a-f0-9]{64}"                                        # DigitalOcean
             r"|shpat_[a-fA-F0-9]{32}"                                      # Shopify private app
             r"|sq0atp-[0-9A-Za-z\-_]{22}"                                 # Square
-            r"|EAA[A-Za-z0-9]{90,}"                                        # Facebook / Meta access token
+            r"|EAA(?![0-9A-F]{60})[A-Za-z0-9]{90,}"                         # Facebook / Meta access token
             r"|ya29\.[0-9A-Za-z_\-]{30,}"                                # Google OAuth access
             r"|[0-9]{8,10}:AA[0-9A-Za-z_\-]{33})(?![A-Za-z0-9_\-])"),   # Telegram bot token
          "أبطل الرمز من لوحة المزوّد فورًا وأصدر غيره، وانقله إلى متغيرات البيئة أو مدير أسرار.", "CWE-798"),
@@ -149,7 +149,9 @@ RULES: list[Rule] = [
          "تجنّب تنفيذ الأوامر؛ وإن لزم فاستخدم escapeshellarg وقائمة بيضاء.", "CWE-78", PHP),
     Rule("EXE004", "high", "Shell command built from variables (shell=True)", "أمر shell يُبنى من متغيرات (shell=True)",
          _r(r"(subprocess\.(call|run|Popen|check_output|check_call)\s*\(.*shell\s*=\s*True|os\.(system|popen)\s*\()"),
-         "استخدم قائمة وسائط بدون shell=True وتحقق من المدخلات.", "CWE-78", PY),
+         "استخدم قائمة وسائط بدون shell=True وتحقق من المدخلات.", "CWE-78", PY,
+         # a command chosen among literals: os.system('cls' if os.name == 'nt' else 'clear')
+         skip=_r(r"""os\.system\s*\(\s*(['"])[\w ./-]*\1\s+if\s+(?:os\.name|sys\.platform|platform\.system\(\))\s*[=!]=\s*(['"])\w+\2\s+else\s+(['"])[\w ./-]*\3\s*\)""")),
     Rule("EXE005", "high", "child_process exec with string concatenation", "تنفيذ أمر نظام من نص مُركّب",
          _r(r"\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"),
          "استخدم execFile/spawn بقائمة وسائط بدلًا من سلسلة أوامر.", "CWE-78", JS),
@@ -1080,9 +1082,9 @@ def _terraform(rel, lines, out, ignore_rules):
 
 # File names that should not be committed / shipped at all.
 SENSITIVE_FILES: list[tuple[re.Pattern, str, str, str, str]] = [
-    (re.compile(r"(^|/)\.env(\.\w+)?$"), "high", "Environment file present", "ملف .env موجود داخل المشروع",
+    (re.compile(r"(^|/)\.env(\.(?!(?:example|sample|template|dist|defaults?|tpl|schema)$)\w+)?$"), "high", "Environment file present", "ملف .env موجود داخل المشروع",
      "لا تضمّن ملفات .env؛ أضفها إلى .gitignore واستخدم .env.example."),
-    (re.compile(r"(^|/)(id_rsa|id_dsa|id_ecdsa|id_ed25519)(\.pub)?$"), "critical", "SSH key file", "ملف مفتاح SSH",
+    (re.compile(r"(^|/)(id_rsa|id_dsa|id_ecdsa|id_ed25519)$"), "critical", "SSH key file", "ملف مفتاح SSH",
      "احذفه من المشروع وأبطل المفتاح."),
     (re.compile(r"\.(pem|key|p12|pfx|jks|keystore)$"), "high", "Key/certificate store file", "ملف مفتاح أو مخزن شهادات",
      "تأكد أنه لا يحوي مفتاحًا خاصًا؛ خزّن المفاتيح خارج المشروع."),

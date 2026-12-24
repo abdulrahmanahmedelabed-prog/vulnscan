@@ -1025,6 +1025,10 @@ _SANITIZER_OVERRIDES = {
     "Pattern.quote": _REGEX_CTX, "json_encode": _JS_CTX, "esc_js": _JS_CTX, "e": _XSS, "esc_attr": _XSS,
     "esc_html": _XSS, "wp_kses": _XSS, "Jsoup.clean": _XSS, "xss": _XSS, "filter_var": _XSS, "filter_input": _XSS,
     "strip_tags": _XSS, "htmlspecialchars": _XSS, "htmlentities": _XSS,
+    # a PL/SQL value stored in a NUMBER / DATE / BOOLEAN variable, or to_char(d, 'format'): no injected text survives,
+    # but which row it names is still the user's choice (missing ownership checks are still followed)
+    "plsql_scalar": ("CWE-89", "CWE-564", "CWE-78", "CWE-88", "CWE-94", "CWE-95", "CWE-22", "CWE-23", "CWE-36",
+                     "CWE-73", "CWE-90", "CWE-643", "CWE-113", "CWE-93", "CWE-117", "CWE-918", "CWE-601") + _XSS,
 }
 # escape/quote methods on a database handle quote SQL literals (mysql connection.escape, PDO::quote, knex.raw …)
 _DB_ESCAPE = re.compile(r"(?i)(^|[.$])(connection|conn|con|pool|db|database|mysql|mysqli|pg|pgp|client|pdo|knex|sequelize|"
@@ -1224,7 +1228,11 @@ class Project:
         aliases = (self.files.get(mod) or {}).get("aliases", {})
         stores: dict = {}            # name -> number of bindings of any kind
         assigns: dict = {}           # name -> {id(assignment): value} for `name = <imported member>` inside functions
-        for n in ast.walk(tree) if tree is not None else ():
+        stack = [(tree, False)] if tree is not None else []       # (node, inside a function): one walk of the file
+        while stack:
+            n, inside = stack.pop()
+            is_fn = isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            stack.extend((ch, inside or is_fn) for ch in ast.iter_child_nodes(n))
             if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
                 stores[n.id] = stores.get(n.id, 0) + 1
             elif isinstance(n, ast.arg):
@@ -1234,11 +1242,9 @@ class Project:
             elif isinstance(n, ast.alias):
                 local = n.asname or n.name
                 stores[local] = stores.get(local, 0) + 1000
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for st in ast.walk(n):
-                    if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name) \
-                            and isinstance(st.value, (ast.Name, ast.Attribute)) and _dotted(st.value).split(".")[0] in aliases:
-                        assigns.setdefault(st.targets[0].id, {})[id(st)] = st.value
+            elif inside and isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) \
+                    and isinstance(n.value, (ast.Name, ast.Attribute)) and _dotted(n.value).split(".")[0] in aliases:
+                assigns.setdefault(n.targets[0].id, {})[id(n)] = n.value
         for local, vals in assigns.items():
             if local not in aliases and stores.get(local) == len(vals) and len({_dotted(v) for v in vals.values()}) == 1:
                 out[local] = next(iter(vals.values()))
@@ -2231,7 +2237,8 @@ class Project:
         origins = self._taints(mod, cls, node, env)
         if not origins:
             return None
-        best = min(origins, key=lambda o: self._ORIGIN_RANK.get(o[0], 9))
+        # of equals, the least-escaped one: the path shown must start at the value that is dangerous
+        best = min(origins, key=lambda o: (self._ORIGIN_RANK.get(o[0], 9), len(_safe_for(o))))
         # escaping is merged among origins of the same nature: a parameter or field next to a source is followed
         # through its own summary, so `home or os.environ.get(...)` keeps the environment's path-safety
         symbolic = best[0] in ("param", "field")
@@ -3615,6 +3622,10 @@ class Project:
             hit = cache[mod] = (len(self.gfuncs), dups)
         return hit[1]
 
+    def _own_funcs(self, q, idx) -> dict:
+        return {n.name: idx[id(n)] for n in _scope_nodes(self.gfuncs[q]["node"])
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx}
+
     def _js_scope_funcs(self, fn) -> dict:
         """JavaScript: name -> qual of the functions declared in `fn` and in the functions around it (the nearest
         declaration wins), so `run(x)` calls the `run` of its own handler, not one of the same name elsewhere."""
@@ -3627,15 +3638,19 @@ class Project:
             idx = self.__dict__["_fn_qual"] = {id(i["node"]): q for q, i in self.gfuncs.items()}
         out: dict = {}
         q = idx.get(id(fn))
-        chain = [fn] + [self.gfuncs[e]["node"] for e in (self.gfuncs[q]["enclosing"] if q in self.gfuncs else ())
-                        if e in self.gfuncs]
-        for scope in chain:
-            mine: dict = {}
-            for n in _scope_nodes(scope):
-                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx:
-                    mine[n.name] = idx[id(n)]       # a later declaration in the same scope wins (hoisting)
-            for name, fq in mine.items():
-                out.setdefault(name, fq)
+        around = [e for e in (self.gfuncs[q]["enclosing"] if q in self.gfuncs else ()) if e in self.gfuncs]
+        # a later declaration in the same scope wins (hoisting)
+        mine = {n.name: idx[id(n)] for n in _scope_nodes(fn)
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and id(n) in idx}
+        outer: dict = {}
+        if around:
+            nearest = self.gfuncs[around[0]]
+            if around[1:] == [e for e in nearest["enclosing"] if e in self.gfuncs] and nearest["node"] is not fn:
+                outer = self._js_scope_funcs(nearest["node"])      # shared, not copied, by every function in that scope
+            else:
+                for e in reversed(around):
+                    outer = {**outer, **self._own_funcs(e, idx)}
+        out = {**outer, **mine} if mine else outer
         cache[id(fn)] = (fn, out)
         return out
 
@@ -3794,8 +3809,11 @@ class Project:
                         elif _safe_for(env.tainted[nm]) - _safe_for(o):
                             # another assignment brings a less-escaped value: keep only what both were escaped for
                             old_o = env.tainted[nm]
-                            env.tainted[nm] = (old_o[0], old_o[1], _trail(old_o), _safe_for(old_o) & _safe_for(o)) \
-                                + tuple(old_o[4:])
+                            keep = old_o
+                            if old_o[0] == o[0] and o[0] not in ("param", "field"):    # show the path of the dangerous one
+                                keep = _with_step(o, _step(path, line, f"{nm} = …"))
+                            env.tainted[nm] = (keep[0], keep[1], _trail(keep), _safe_for(old_o) & _safe_for(o)) \
+                                + tuple(keep[4:])
                             changed = True
                         elif not elem and nm in env.elem:
                             env.elem.discard(nm)
@@ -3813,7 +3831,12 @@ class Project:
         if info and info["enclosing"]:
             fn = info["node"]
 
+            memo = self.__dict__.setdefault("_bound_cache", {})     # one walk per function, however many it encloses
+
             def bound(f) -> set:
+                known = memo.get(id(f))
+                if known is not None and known[0] is f:
+                    return known[1]
                 a = f.args
                 names = {p.arg for p in a.posonlyargs + a.args + a.kwonlyargs}
                 names.update(x.arg for x in (a.vararg, a.kwarg) if x is not None)
@@ -3825,6 +3848,7 @@ class Project:
                         for x in ast.walk(t) if t is not None else ():
                             if isinstance(x, ast.Name):
                                 names.add(x.id)
+                memo[id(f)] = (f, names)
                 return names
 
             local = bound(fn)
@@ -4403,12 +4427,11 @@ class Project:
                     # (a guarded return gives back a validated value: `if (!SAFE.matcher(s).matches()) return null;`)
                     new["ret_params"].update(_origin_params(o))
                     new["ret_line"] = new["ret_line"] or node.lineno
-                    if self.m.get("language") == "php":
-                        # `return mysql_real_escape_string($in);`: what the wrapper escaped the parameter for (the
-                        # intersection over its returns) travels back to the caller with the argument's taint
-                        rs = new.setdefault("ret_safe", {})
-                        for p in _origin_params(o):
-                            rs[p] = _safe_for(o) if p not in rs else rs[p] & _safe_for(o)
+                    # `return apex_escape.html(p);`: what the wrapper escaped the parameter for (the intersection over
+                    # its returns) travels back to the caller with the argument's taint (PHP only before 1.7.1)
+                    rs = new.setdefault("ret_safe", {})
+                    for p in _origin_params(o):
+                        rs[p] = _safe_for(o) if p not in rs else rs[p] & _safe_for(o)
                 elif o and o[0] == "field":
                     new["ret_fields"].add(o[1])
                 if new["ret_type"] is None:
@@ -4769,8 +4792,12 @@ class Project:
         return origin[1]
 
     def _suppressed(self, path, line) -> bool:
-        lines = self.lines_by_path.get(path) or []
-        return 0 < line <= len(lines) and bool(SUPPRESS.search(lines[line - 1]))
+        memo = self.__dict__.setdefault("_suppressed_cache", {})       # a minified line is long and asked about often
+        hit = memo.get((path, line))
+        if hit is None:
+            lines = self.lines_by_path.get(path) or []
+            hit = memo[(path, line)] = 0 < line <= len(lines) and bool(SUPPRESS.search(lines[line - 1]))
+        return hit
 
     def _emit(self, si, path, line, origin, callee, deep):
         if self._suppressed(path, line) or (deep and self._suppressed(deep[1], deep[2])):
@@ -4808,6 +4835,15 @@ def _module_name(rel: str) -> str:
     rel = rel[:-3] if rel.endswith(".py") else rel
     rel = rel[:-9] if rel.endswith("/__init__") else rel
     return rel.replace("/", ".")
+
+
+def _is_bundle(path: str, text: str, others) -> bool:
+    """A minified file stored in an APEX export that is a library, or a copy of a readable file stored next to it. A small
+    minified file on its own is analysed: it may be all there is of a plug-in's own code."""
+    small = path.lower().endswith(".min.js")
+    if not small and not any(len(line) > 5000 for line in text.splitlines()[:50]):
+        return len(text) > 600_000
+    return len(text) > 200_000 or (small and path[:-7] + ".js" in others)
 
 
 def _language(rel: str) -> str | None:
@@ -5777,6 +5813,10 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             if aid:
                 yaml_apps[rel.replace("\\", "/").rsplit("/", 1)[0] if "/" in rel.replace("\\", "/") else ""] = aid
 
+    columns = pf.inert_columns(t for t in files.values() if len(t) <= 60_000_000)
+    downloads = pf.download_routines(t for r, t in files.items()
+                                     if r.lower().endswith(pf.PLSQL_EXTS + (".yaml", ".yml")) and len(t) <= 60_000_000)
+
     def yaml_app(rel):
         parts = rel.replace("\\", "/").split("/")[:-1]
         for k in range(len(parts), -1, -1):
@@ -5791,7 +5831,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             ranges.append((rel, b.line, b.line + b.code.count("\n"), b.label))
             delta = b.line - 1
             if b.kind.startswith("plsql"):
-                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b))
+                units, d = pf.parse_plsql(apex_export.wrapped_plsql(b), columns, downloads)
                 apex_export.anchor_wrapper_sink(b, units)
             elif b.kind == "sql":                       # static query: follow the PL/SQL functions it calls
                 units, d = pf.sql_call_units(b.code, b.unit)
@@ -5811,7 +5851,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
 
     def add_plsql_text(rel, text, delta, diag):
         """Plain PL/SQL (a .sql/.pkb file or a script inside XML): units, ORDS handlers, Java sources."""
-        units, d = pf.parse_plsql(text)
+        units, d = pf.parse_plsql(text, columns, downloads)
         for u in units:
             for node in u.body:
                 pf.shift_lines(node, delta)
@@ -5909,6 +5949,8 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
         for mname, rel, tree in js_trees:
             jproj.add_file(mname, rel, texts[rel], tree=tree, lines=shared_lines[rel])
         for vpath, content in js_files.items():
+            if _is_bundle(vpath, content, js_files):
+                continue
             jproj.add_file(js_frontend.module_name(vpath.replace("!", "/")), vpath, content, tree=js_frontend.parse_js(content, vpath))
         jproj.build()
         findings.extend(jproj.report())

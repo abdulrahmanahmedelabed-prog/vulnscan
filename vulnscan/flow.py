@@ -648,8 +648,16 @@ class FlowInterpreter:
                 while n is not None:
                     scopes.append(n)
                     n = parents.get(id(n))
-            hit = (self.fn, frozenset().union(*[_bound_names(f) for f in scopes]) if not isinstance(self.fn, ast.Module)
-                   else frozenset())
+            # _bound_names walks nested scopes too, so the outermost function already holds the names of every scope
+            # in between: one walk for all the functions inside it (a bundled library is one function of thousands)
+            outer = scopes[-1]
+            if isinstance(self.fn, ast.Module):
+                names = (outer, frozenset())
+            else:
+                names = self.cache.get(("names", id(outer)))
+                if names is None or names[0] is not outer:
+                    names = self.cache[("names", id(outer))] = (outer, _bound_names(outer))
+            hit = (self.fn, names[1])
             self.cache[key] = hit
         return hit[1]
 

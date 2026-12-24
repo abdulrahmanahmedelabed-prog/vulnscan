@@ -232,8 +232,11 @@ _PLACEHOLDER = re.compile(r"(?i)(example|sample|placeholder|changeme|your[_-]|xx
                           r"00000|12345|abcdef|aaaa|^test|_test_|^sha(?:1|256|384|512)-)")
 # Context immediately before the value that marks it as not-a-literal: templating, data URI, Go module sum,
 # SOPS-encrypted value (`ENC[AES256_GCM,data:…,iv:…]`).
-_VALUE_CONTEXT_SKIP = re.compile(r"(\$\{|\{\{|base64,|\bh1:)\s*$|ENC\[[^\]]*$")
+_VALUE_CONTEXT_SKIP = re.compile(r"(\$\{|\{\{|base64,|\bh1:|\bSH(?:A)?256:)\s*$|ENC\[[^\]]*$")
 _HEXONLY = re.compile(r"^[0-9a-fA-F]+$")
+# an identifier of five parts or more, words with short numbers (`INSTALL-av_p0600_not_used_auth_schemes_v`)
+_IDENT_PARTS = re.compile(r"^(?:[A-Za-z]+\d{0,4}|\d{1,4})(?:[-_](?:[A-Za-z]+\d{0,4}|\d{1,4})){4,}$")
+_UUID_NAME = re.compile(r"^(?:[A-Za-z]+[_-])+[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?:[_-]\w+)*$")   # physical_model_<uuid>_x
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _SLUG_SHAPE = re.compile(r"^/?[a-z0-9]+(?:[/._\-][a-z0-9]+){2,}/?$|^/?[a-z0-9._\-]*/[a-z0-9._\-/]*$")
 # A route or file path made of words (`/api/v2/users-list/ProfileSettings2`): base64 has '/' but no word segments.
@@ -348,13 +351,26 @@ def _wordy(tok: str) -> bool:
     return words >= 0.75 * sum(c.isalnum() for c in tok)
 
 
-def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = None) -> list[Finding]:
+# Base64 content cut into one literal per line (`|| 'SLT4frHj…'`, `l_clob(4) || q'!FDpWunEx…`): the first piece says
+# what it is (gzip, zlib, PNG, JPEG, GIF, PDF, ZIP, XML / SVG, fonts) or follows `base64,`.
+_BLOB_START = re.compile(r"(?:base64,\s*|['\"!`>\s])(?=[A-Za-z0-9+/])(?:(?<=base64,)|(?=H4sI|eJ[wxyz]|iVBORw0|/9j/|R0lGOD|JVBERi|UEsDB|"
+                         r"PD94bW|PHN2Zy|PCFET0|PCFkb2|AAEAAA|d09GR|T1RUTw))[A-Za-z0-9+/]{16,}")
+_BLOB_PIECE = re.compile(r"^\s*(?:[\w.$]+\s*(?:\(\s*\d+\s*\))?\s*:?=\s*)?(?:[\w.$]+\s*(?:\(\s*\d+\s*\))?\s*)?[|+.,&(\s]*"
+                         r"(?:[qQ]?['\"`][!\[({<]?)?[A-Za-z0-9+/]{24,}={0,2}")
+_FILE_EXT = re.compile(r"\.(?:xsd|xsl|xslt|dtd|wsdl|html?|xml|json|ya?ml|txt|md|pdf|csv|sql|zip|png|jpe?g|gif|svg|js|css|py)\b")
+_NAMED_REF = re.compile(r"\w\s*:\s*@$")                              # APEXlang: `pushNotificationsCredentials: @App_105_…`
+_PUBLIC_KEY = re.compile(r"(?i)\bpublic[_-]?key['\"]?\s*(?:=>|[:=])\s*['\"]?$")
+_IMG_SRC = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(["'])https?://.*?\1""", re.I)
+
+
+def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = None, blob: bool = False) -> list[Finding]:
     """Generic high-entropy secret detection (gitleaks / trufflehog style), for keys from providers we have no
     explicit pattern for. Triggers:
       1. a random-looking value bound to a secret-like name (`api_key = "…"`, `<password>…`, `ENV TOKEN …`);
          a quoted value is taken whole, so keys with symbols (Django `SECRET_KEY`) are evaluated as one string;
       2. a password in a URL's userinfo (`redis://:…@host`, `https://user:…@github.com`);
       3. a standalone, very-high-entropy base62/base64 run of 40+ characters (not hex, not in a URL, not a cert).
+    ``blob``: the line is a piece of base64 content (a font, an image), so the third trigger does not apply.
     ``ctx_name`` is a secret name carried over from the previous line (k8s `- name: X` / `value: …`).
     """
     if "-----BEGIN" in line and "PRIVATE" not in line:
@@ -382,18 +398,24 @@ def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = N
         if not ok:
             continue
         before = line[max(0, m.start() - 120):m.start()]
-        if _VALUE_CONTEXT_SKIP.search(before):
-            continue
+        if _VALUE_CONTEXT_SKIP.search(before) or _FILE_EXT.match(line, m.end()) or _NAMED_REF.search(before):
+            continue                      # a file name (`ISO-IEC29500-4_2016.xsd`), a reference to another component
         if _secret_name(before, ctx_name):
             return _sec011(rel, lineno, line, ent, "token assigned to a secret-like name")
+        if blob or any(a.start() <= m.start() < a.end() for a in _IMG_SRC.finditer(line)):
+            continue                      # base64 content, or the address of a public picture
+        if _PUBLIC_KEY.search(before):
+            continue                      # `publicKey: BEzn…`: published by design
         mixed = any(c.isupper() for c in tok) and any(c.islower() for c in tok)
         if (mixed and ent >= 4.2 and len(tok) >= 40 and not _HEXONLY.match(tok) and not tok.startswith("MII")
                 and not _in_url(line, m.start()) and not _ROUTE_PATH.search(tok) and not _ETH_ADDRESS.match(tok)
-                and not _wordy(tok)):
+                and not _wordy(tok) and not _UUID_NAME.match(tok)
+                and not _IDENT_PARTS.match(tok)):
             return _sec011(rel, lineno, line, ent, "standalone high-entropy token")
     return []
 
 
+_APEX_HEX_ROW = re.compile(r"(?i)^\s*wwv_flow_\w+\.g_varchar2_table\(\d+\)\s*:=\s*'[0-9A-F]*'\s*;\s*$")
 _PEM_BEGIN = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)(CERTIFICATE|PUBLIC KEY|X509 CRL|CERTIFICATE REQUEST|"
                         r"PGP PUBLIC KEY BLOCK|PGP SIGNATURE|PGP MESSAGE|DH PARAMETERS|EC PARAMETERS)-----")
 _PEM_END = re.compile(r"-----END [A-Z0-9 ]+-----")
@@ -551,9 +573,13 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
     in_pem = False
     in_key = False                   # inside a private-key block: SEC001 reports the block once
     ctx_name = None
+    in_blob = False                  # inside base64 content cut into one literal per line
     script_lines = _script_lines(text) if path.suffix.lower() in (".html", ".htm", ".xhtml") else None
     all_lines = text.splitlines()
+    apex_files = "g_varchar2_table" in text
     for lineno, line in enumerate(all_lines, 1):
+        if apex_files and _APEX_HEX_ROW.match(line):
+            continue                         # a static file of an APEX export as hexadecimal: not text to search
         if lineno in wrapped_skip:
             continue                         # wrapped PL/SQL text: reported once per unit as APX022
         # PEM-armored certificates / public keys: their base64 body is public data, not a secret
@@ -596,18 +622,46 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
                     file=rel, line=lineno, snippet=line.strip()[:200], advice=rule.advice, cwe=rule.cwe,
                 ))
         # generic entropy check only if no explicit secret rule already matched this line
+        starts = _BLOB_START.search(line)
+        in_blob = bool(starts) or (in_blob and bool(_BLOB_PIECE.match(line)))
         if not line_hits and entropy_on and not in_key:
-            findings.extend(_entropy_findings(rel, lineno, line, prev_ctx))
+            findings.extend(_entropy_findings(rel, lineno, line, prev_ctx, in_blob))
     return findings
 
 
-def scan_sensitive_names(rel: str, ignore_rules: set[str]) -> list[Finding]:
+# a login stored in .npmrc: `//host/:_authToken=…`, `_auth=…`; `${NPM_TOKEN}` is read from the environment
+_NPM_LOGIN = re.compile(r"(?im)^[^#;\n]*(?:_auth(?:token)?|_password|password|token)\s*=\s*(?!\s*['\"]?\$\{)\S|://[^/\s:@]*:[^@\s]+@")
+
+
+def _env_without_secrets(text: str) -> bool:
+    """Every setting of an environment file has a name that is not a secret's (SKIP_TESTS=true) and no URL password."""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, eq, value = line.removeprefix("export ").partition("=")
+        if not eq or re.search(r"://[^/\s:@]*:[^@\s]+@", value):
+            return False
+        words = [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+        value = value.strip().strip("'\"")
+        if re.fullmatch(r"\$\w+|\$\{\w+\}", value):
+            continue                                  # `DB_PASSWORD=$DB_PASSWORD`: passed through, not stored here
+        if value and any(w in _SECRET_WORDS or w in ("key", "pass", "salt", "dsn", "cert") for w in words):
+            return False
+    return True
+
+
+def scan_sensitive_names(rel: str, ignore_rules: set[str], raw: bytes | None = None) -> list[Finding]:
     out = []
     for i, (pat, sev, title, title_ar, advice) in enumerate(SENSITIVE_FILES, 1):
         rid = f"FILE{i:03d}"
         if rid in ignore_rules:
             continue
         if pat.search(rel):
+            if i == 1 and raw is not None and len(raw) <= 200_000 and _env_without_secrets(_decode_text(raw)):
+                sev = "low"                  # settings only: still better left out, but nothing leaked
+            if rel.endswith(".npmrc") and raw is not None and len(raw) <= 200_000 and not _NPM_LOGIN.search(_decode_text(raw)):
+                continue                     # registry and install options only
             out.append(Finding(rid, sev, title, title_ar, rel, 0, "(file name)", advice, "CWE-538"))
     return out
 
@@ -1176,7 +1230,7 @@ def _file_stage(p: pathlib.Path, rel: str, rules: list[Rule], ignore_rules: set[
         if is_vendored(rel, head_b.decode("utf-8", "replace")):
             rec["vendored"] = True
             return rec
-    findings = scan_sensitive_names(rel, ignore_rules)
+    findings = scan_sensitive_names(rel, ignore_rules, raw)
     rec["findings"] = findings
     if raw is None:
         return rec
