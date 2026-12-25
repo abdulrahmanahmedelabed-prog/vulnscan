@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import locale
 import os
 import pathlib
@@ -1268,6 +1269,8 @@ _URL_SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]+)://")
 
 
 def _scan_main(argv: list[str], lang: str) -> int:
+    # a scan keeps nearly all it builds: looking for garbage often costs a tenth of the time and finds little
+    gc.set_threshold(200_000, 20, 50)
     parser = build_parser(lang)
     args = parser.parse_args(argv)
     args.lang_resolved = lang = resolve_lang(args.lang)

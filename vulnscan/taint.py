@@ -2807,6 +2807,9 @@ class Project:
                 o = self._taint(mod, cls, node.args[0], env)
                 return (o[0], o[1], _trail(o), _safe_for(o) | strip) + tuple(o[4:]) if o else None
         if self.m.get("language") == "plsql" and isinstance(node, ast.Call) and _dotted(node.func) in ("replace", "sys.replace"):
+            if len(node.args) == 3 and [getattr(a, "value", None) for a in node.args[1:]] == ["'", "''"]:
+                o = self._taint(mod, cls, node.args[0], env)      # quotes doubled: the text stays inside its literal
+                return (o[0], o[1], _trail(o), _safe_for(o) | {"CWE-89"}) + tuple(o[4:]) if o else None
             inner = _plsql_crlf_stripped(node)
             if inner is not None:          # CR and LF removed: no header / log line can be forged
                 o = self._taint(mod, cls, inner, env)

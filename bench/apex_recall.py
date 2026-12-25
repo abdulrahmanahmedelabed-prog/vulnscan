@@ -162,17 +162,18 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=6, help="changes of each kind in one application")
     ap.add_argument("--timeout", type=int, default=900, help="seconds for one application")
     ap.add_argument("--holdout", action="store_true", help="the applications of apex_holdout.tsv")
+    ap.add_argument("--holdout-180", action="store_true", help="the applications of apex_holdout_180.tsv")
     ap.add_argument("--misses", type=Path, help="write the places that were not reported to this JSON file")
     args = ap.parse_args()
     root = args.dir.resolve()
-    reports = root / ("reports-holdout" if args.holdout else "reports")
+    reports = root / ("reports-holdout-180" if args.holdout_180 else "reports-holdout" if args.holdout else "reports")
     out = root / "reports-recall"
     out.mkdir(exist_ok=True)
     found, total, misses, failed = collections.Counter(), collections.Counter(), [], []
     apps = set()
     with cf.ThreadPoolExecutor(args.jobs) as pool:
         jobs = []
-        for i, row in enumerate(corpus("apex_holdout.tsv" if args.holdout else "apex_corpus.tsv")):
+        for i, row in enumerate(corpus("apex_holdout_180.tsv" if args.holdout_180 else "apex_holdout.tsv" if args.holdout else "apex_corpus.tsv")):
             jobs.append(pool.submit(measure, root / row[0].replace("/", "__") / row[2], reports / f"{i:02d}.json",
                                     out / f"{i:02d}.json", args.limit, args.timeout, list(row[5:])))
         for j in jobs:

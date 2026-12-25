@@ -101,6 +101,8 @@ CONFIG_RULES = {
 for _rid, (_sev, _cwe, _t, _ta, _adv) in CONFIG_RULES.items():
     APEX_RULES.append({"id": _rid, "severity": _sev, "cwe": _cwe, "title": _t, "title_ar": _ta, "advice": _adv})
 _PLAIN_PASSWORD = re.compile(r"\b(\w*pass(?:word|wd)?\w*)\s*=\s*(?:upper|lower|trim)?\s*\(?\s*(?::?p_pass\w*|p_password|:P\d+_PASSWORD|password)\b", re.I)
+# facts about a password, not the password: password_change_period, password_last_changed
+_ABOUT_PASSWORD = re.compile(r"chang|period|expir|_(?:date|days|hint|policy|length|count|attempts?|id|iv|flag|yn)$", re.I)
 _HASHING = re.compile(r"hash|crypto|digest|sha\d|md5|bcrypt|pbkdf|encrypt|apex_util\.get_hash|standard_hash|toolkit", re.I)
 
 
@@ -110,7 +112,8 @@ def password_findings(code: str, rel: str, base_line: int, label: str = "") -> l
     lines = code.split("\n")
     for k, ln in enumerate(lines):
         near = [x for x in lines[max(0, k - 1):k + 2] if not re.match(r"\s*(create\b|function\b|procedure\b|end\b)", x, re.I)]
-        if _PLAIN_PASSWORD.search(ln) and not _HASHING.search(" ".join(near)):
+        m = _PLAIN_PASSWORD.search(ln)
+        if m and not _ABOUT_PASSWORD.search(m.group(1)) and not _HASHING.search(" ".join(near)):
             sev, cwe, t, ta, adv = CONFIG_RULES["APX015"]
             out.append(_finding("APX015", sev, t, ta, rel, base_line + k, ln, adv, cwe, label))
     return out

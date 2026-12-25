@@ -262,3 +262,49 @@ def test_a_workspace_export_keeps_its_password_findings(tmp_path):
 def test_a_json_writer_runs_no_sql(tmp_path):
     assert _db(tmp_path / "a", "begin apex_json.write(:P1_X); end;\n/\n") == []
     assert _db(tmp_path / "b", "declare c sys_refcursor; begin open c for :P1_X; apex_json.write(c); end;\n/\n") == ["DF004"]
+
+
+# ---------------------------------------------------------------- causes found in applications Kashif had not seen
+
+def _ids(d, name, text):
+    d.mkdir(parents=True)
+    p = d / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    return [f.rule_id for f in scan_path(d, notes=[])[0]]
+
+
+def test_doubled_quotes_keep_text_inside_its_literal(tmp_path):
+    code = ("create or replace package body p as\nfunction q(p_q varchar2) return varchar2 is l varchar2(4000);\nbegin\n"
+            " l := %s;\n return 'select 1 from t where n = ''' || l || '''';\nend;\n"
+            "procedure go is s varchar2(4000);\nbegin\n s := q(v('P5_Q'));\n execute immediate s;\nend;\nend;\n/\n")
+    assert "DF004" not in _ids(tmp_path / "a", "a.sql", code % "replace(substr(p_q, 1, 200), '''', '''''')")
+    assert "DF004" in _ids(tmp_path / "b", "a.sql", code % "replace(substr(p_q, 1, 200), '''', '\"')")
+    assert "DF004" in _ids(tmp_path / "c", "a.sql", code % "substr(p_q, 1, 200)")
+
+
+def test_facts_about_a_password_are_not_the_password(tmp_path):
+    code = "create or replace procedure s(%s varchar2) is n number;\nbegin\n %s\nend;\n/\n"
+    assert "APX015" not in _ids(tmp_path / "a", "a.sql", code % (
+        "p_password_change_period", "update c set password_change_period = p_password_change_period where id = 1;"))
+    assert "APX015" in _ids(tmp_path / "b", "a.sql", code % (
+        "p_password", "select 1 into n from users where user_password = p_password;"))
+
+
+def test_sql_exec_and_shell_exec(tmp_path):
+    assert "EXE005" not in _ids(tmp_path / "a", "a.js", "this.db.exec(`savepoint ${name}`);\n")
+    assert "EXE005" in _ids(tmp_path / "b", "a.js", "exec(`ls ${name}`);\n")
+    assert "EXE005" in _ids(tmp_path / "c", "a.js", "cp.exec(`ls ${name}`);\n")
+
+
+def test_a_repository_opens_no_url(tmp_path):
+    code = ("public class C : Controller {\n  [HttpGet] public async Task<IActionResult> A(string id) {\n"
+            "    var x = await %s.GetAsync(id);\n    return Ok(x);\n  }\n}\n")
+    assert "DF010" not in _ids(tmp_path / "a", "C.cs", code % "_userRepository")
+    assert "DF010" in _ids(tmp_path / "b", "C.cs", code % "_httpClient")
+
+
+def test_item_names_and_node_headers_are_no_secrets(tmp_path):
+    assert "SEC011" not in _ids(tmp_path / "a", "a.json", '{"targetKey": "P1600_HORIZONTAL"}\n')
+    macro = "#define sk_ASN1_UTF8STRING_is_sorted(sk) OPENSSL_sk_is_sorted(ossl_check_const_ASN1_UTF8STRING_sk_type(sk))\n"
+    assert _ids(tmp_path / "b", "node20/include/node/openssl/asn1.h", macro) == []

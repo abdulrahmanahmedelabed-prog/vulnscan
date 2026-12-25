@@ -323,7 +323,13 @@ def _shannon(s: str) -> float:
 _REGEX_LIKE = re.compile(r"\[[^\]\s]*[A-Za-z0-9]-[A-Za-z0-9][^\]\s]*\]|\(\?[a-zA-Z:<=!P]|\\[dwsDWS]")
 
 
+_APEX_ITEM = re.compile(r"^P\d{1,5}_[A-Z][A-Z0-9_$#]*$")            # an APEX page item: P1600_HORIZONTAL
+_NODE_HEADERS = re.compile(r"(?:^|/)include/node/.+\.h$")          # headers shipped with a copy of Node.js (OpenSSL, zlib, V8)
+
+
 def _looks_random(val: str) -> tuple[bool, float]:
+    if _APEX_ITEM.match(val):
+        return False, 0.0
     if _PLACEHOLDER.search(val) or _UUID.match(val) or _is_slug(val) or "${" in val or "{{" in val:
         return False, 0.0
     if _REGEX_LIKE.search(val):
@@ -1223,6 +1229,9 @@ def _file_stage(p: pathlib.Path, rel: str, rules: list[Rule], ignore_rules: set[
     config (key/values of a configuration file, else None) · tree (an already parsed module, else None)."""
     suffix, name = p.suffix.lower(), p.name
     rec: dict = {"vendored": False, "findings": [], "src": None, "config": None, "tree": None}
+    if not include_tests and suffix == ".h" and _NODE_HEADERS.search(rel):
+        rec["vendored"] = True
+        return rec
     if not include_tests and suffix in _VENDOR_CHECK_EXTS:
         if raw is not None:
             head_b = raw[:8192]
