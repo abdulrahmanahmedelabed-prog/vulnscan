@@ -473,6 +473,23 @@ def test_memory_reading_is_the_scan_not_its_parent():
     assert 5_000 < kb < 200_000, kb
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="zap.bat there")
+def test_zap_launcher_runs_in_bash(tmp_path, monkeypatch):
+    """zap.sh uses bash arrays: `sh` (dash on Debian and Ubuntu) stops at them with a syntax error."""
+    (tmp_path / "zap.sh").write_text("#!/usr/bin/env bash\nARGS=()\nfor v in \"$@\"; do ARGS+=(\"$v\"); done\necho ${#ARGS[@]}\n")
+    monkeypatch.setattr(run_zap.shutil, "which", lambda name: "/usr/bin/java")
+    cmd, _where = run_zap.find_zap(str(tmp_path))
+    assert subprocess.run([*cmd, "a", "b"], capture_output=True, text=True).stdout == "2\n"
+
+
+def test_zap_plan_strings_are_valid_yaml(tmp_path):
+    """The dots of an address are escaped for a regular expression, and the backslash again for YAML."""
+    class Srv:
+        http_port, https_port = 47877, None
+    plan = run_zap.build_plan(Srv(), [], tmp_path)
+    assert json.loads(re.search(r'- ("http://127.*)', plan).group(1)) == re.escape("http://127.0.0.1:47877") + "/.*"
+
+
 def test_full_corpus_gate(tmp_path):
     """Spec §5.4: run the whole corpus through the CLI and gate on min-score.json (skipped until the 1.1 engine exists)."""
     import os

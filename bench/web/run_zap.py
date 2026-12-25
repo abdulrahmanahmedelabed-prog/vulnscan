@@ -95,7 +95,7 @@ def find_zap(explicit: str | None) -> tuple[list[str] | None, str]:
         if launcher.is_file():
             if not shutil.which("java"):
                 return None, "Java (21+) not found on PATH; ZAP needs it"
-            return ([str(launcher)] if os.name == "nt" else ["sh", str(launcher)]), str(d)
+            return ([str(launcher)] if os.name == "nt" else ["bash", str(launcher)]), str(d)
     return None, ("ZAP not found: pass --zap DIR (the unpacked ZAP_2.17.0_Crossplatform.zip) or set ZAP_HOME; "
                   "Docker (ghcr.io/zaproxy/zaproxy:2.17.0) works too, see bench/web/README.md")
 
@@ -124,11 +124,11 @@ def build_plan(srv: corpus.CorpusServer, cases: list[corpus.Case], report_dir: p
     origins = sorted({f"http://127.0.0.1:{srv.http_port}"} | ({f"https://127.0.0.1:{srv.https_port}"} if srv.https_port
                                                                else set()))
     ctx = "\n".join(f"        - {o}/" for o in origins)
-    inc = "\n".join(f'        - "{re.escape(o)}/.*"' for o in origins)
+    inc = "\n".join(f"        - {json.dumps(re.escape(o) + '/.*')}" for o in origins)       # a YAML string: \\ doubled
     reqs = []
     for c in cases:
         for u in request_urls(srv, c):
-            reqs.append(f'      - url: "{u}"\n        method: GET\n        name: "{c.id}"')
+            reqs.append(f'      - url: {json.dumps(u)}\n        method: GET\n        name: "{c.id}"')
     text = (text.replace("@CONTEXT_URLS@", ctx).replace("@INCLUDE_PATHS@", inc).replace("@REQUESTS@", "\n".join(reqs))
             .replace("@REPORT_DIR@", str(report_dir).replace("\\", "/")))
     return text
