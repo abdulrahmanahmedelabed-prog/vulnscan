@@ -462,6 +462,17 @@ def _kashif_11_available() -> str | None:
     return None
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_memory_reading_is_the_scan_not_its_parent():
+    """The peak a case reports must not include the memory of the process that started it."""
+    code = ("import subprocess, sys; b = bytearray(300 << 20); b[::4096] = b'x' * len(b[::4096]);"
+            "r = subprocess.run([sys.executable, '-c', sys.argv[1], '--version'], capture_output=True, text=True);"
+            "print(r.stderr)")
+    out = subprocess.run([sys.executable, "-c", code, run_kashif._LAUNCHER], cwd=ROOT, capture_output=True, text=True).stdout
+    kb = int(re.search(r"KASHIF_CORPUS_MAXRSS_KB=(\d+)", out).group(1))
+    assert 5_000 < kb < 200_000, kb
+
+
 def test_full_corpus_gate(tmp_path):
     """Spec §5.4: run the whole corpus through the CLI and gate on min-score.json (skipped until the 1.1 engine exists)."""
     import os
