@@ -153,7 +153,8 @@ RULES: list[Rule] = [
          # a command chosen among literals: os.system('cls' if os.name == 'nt' else 'clear')
          skip=_r(r"""os\.system\s*\(\s*(['"])[\w ./-]*\1\s+if\s+(?:os\.name|sys\.platform|platform\.system\(\))\s*[=!]=\s*(['"])\w+\2\s+else\s+(['"])[\w ./-]*\3\s*\)""")),
     Rule("EXE005", "high", "child_process exec with string concatenation", "تنفيذ أمر نظام من نص مُركّب",
-         _r(r"\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"),
+         # db.exec(`savepoint ${x}`) runs SQL (SQLite, D1), not a program
+         _r(r"(?<!\bdb\.)(?<!\bsql\.)(?<!\bsqlite\.)(?<!\bdatabase\.)\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[\"'][^\"']*[\"']\s*\+)"),
          "استخدم execFile/spawn بقائمة وسائط بدلًا من سلسلة أوامر.", "CWE-78", JS),
     Rule("EXE006", "high", "Runtime.exec / ProcessBuilder with concatenation", "تنفيذ أمر نظام بسلسلة مُركّبة",
          _r(r"(Runtime\.getRuntime\(\)\.exec\s*\(|ProcessBuilder\s*\().*(\+|\$\{|\$[a-zA-Z])"),

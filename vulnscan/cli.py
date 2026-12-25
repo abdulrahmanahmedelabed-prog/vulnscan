@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import locale
 import os
 import pathlib
@@ -1271,6 +1272,10 @@ def _scan_main(argv: list[str], lang: str) -> int:
     parser = build_parser(lang)
     args = parser.parse_args(argv)
     args.lang_resolved = lang = resolve_lang(args.lang)
+    if not str(args.target or "").startswith(("http://", "https://")):
+        # a scan of code keeps nearly all it builds: looking for garbage often costs a tenth of the time and finds little
+        # (a web scan drops each page after use, and has a memory limit to keep)
+        gc.set_threshold(200_000, 20, 50)
 
     def m(text: str) -> str:
         return localize(text, lang)

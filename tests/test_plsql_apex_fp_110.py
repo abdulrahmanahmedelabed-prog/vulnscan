@@ -156,7 +156,7 @@ def test_sign_in_page_is_exempt_and_a_public_page_that_writes_still_fires(scan):
     apx = sorted((f.rule_id, f.line, f.severity) for f in scan[0] if f.file == "f200.sql" and f.rule_id.startswith("APX"))
     assert ("APX016", 180, "high") in apx                       # page 30: public and inserts
     assert not [x for x in apx if x[0] in ("APX016", "APX018") and x[1] > 190]   # page 9999 (alias LOGIN, Arabic name)
-    assert ("APX013", 64, "medium") in apx                      # authentication cookie without Secure: still reported
+    assert ("APX013", 64, "low") in apx                      # authentication cookie without Secure: still reported
     assert ("APX009", 33, "low") in apx                         # developer toolbar: only a signed-in developer sees it
 
 

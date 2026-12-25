@@ -74,12 +74,14 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e .
-      - name: Download ZAP 2.17.0 (cross-platform zip, Java 21 from the runner image)
+      - name: Download ZAP 2.17.0 (cross-platform zip, Java 21 or 17 from the runner image)
         run: |
           curl -sSLo zap.zip https://github.com/zaproxy/zaproxy/releases/download/v2.17.0/ZAP_2.17.0_Crossplatform.zip
           echo "${ZAP_ZIP_SHA256}  zap.zip" | sha256sum -c -
           unzip -q zap.zip -d "$RUNNER_TEMP"
-          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          # zap.sh cannot read a four-part version (25.0.5.1), so never fall back to the image's default Java
+          J="${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:-}}"; test -x "$J/bin/java"
+          echo "$J/bin" >> "$GITHUB_PATH"; echo "JAVA_HOME=$J" >> "$GITHUB_ENV"
       - name: ZAP passive baseline (no active scan)
         run: python bench/web/run_zap.py --require --zap "$RUNNER_TEMP/ZAP_2.17.0" -o zap-results.json --keep zap-raw
       - name: Kashif on the same corpus

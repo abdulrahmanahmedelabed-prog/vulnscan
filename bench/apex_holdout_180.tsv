@@ -1,0 +1,21 @@
+# Twenty repositories never seen before the 1.8.0 code was frozen: ten SQL exports, ten APEXlang (format: apex_corpus.tsv)
+rcm72/insight-loader	b92307933ca8d4378ca7c398c22dd49a42291a10	.	24.2	7
+giovliguori/ClickAdvisor-progetto-Basi-di-dati	b7eaa095b4ad78dc0828a9dba93717ac3eafeb00	.	22.2	10
+boonebytes/stfc-community-bot	8371e47a1c436d0d5f1ad3629dc645587b69119f	.	21.1	35
+danmadeira/apex-basico	1ddd72fc9a1c63a695df3a93ebaf97816e216102	.	21.1	19
+varfmx21/habit-flow-app	4f10f1328b8f81d25962a84201ed2be8d681490b	.	24.1	27
+ChkBuk/wilmafin	f5a10620674e60ff38270f2ec1489d6af3d2e864	.	24.2	9	actions-runner/externals/*
+zlovtnik/uscisApex	8e2a0317bf7bc8f966d2cebc02c66125d80b4113	.	24.2	9
+vsmahankali/sample-apex-application	8c29a67ba9fd5b528dcf35156a6fe49f08c02460	.	24.2	9
+rallen2010/apex-flowsforAPEX-taskInbox	035775ce6d5c778347dddb4bf42e622e45287caf	.	20.1	15
+xkozs01/apex_workshop_CS_2024	9ec631cb7d460d0526e6a317d82cad9c4a81a33c	.	24.1, 24.2	14
+akashkataria766/Public-Grievance-Redressal-System	6da600da9134b9495414aa1bf96d3a2f6dcf3c88	.	26.1+	10
+vichencho/dosruedas	bc156f23a1ef87fb91b980c075135f6615337d75	.	26.1+	155
+pkunzel/apex-pwa-reference	787027bff81c4ee3e778dfb7a898cfae737eee4c	.	26.1+	16
+devoratecsolutions-design/Apexlang-finansije	a82f027bdf94276f87ce06e19389b23b87671467	.	26.1+	263
+juanjmerono/sample-cards	3116ef95afc53458eec1eeaf8f8b2509c01839c0	.	26.1+	26	.agents/*
+vichencho/drm_bici	1620c116fae606dff68ca420e436d308485423e2	.	26.1+	131
+apexrest-dev/apexrest	29e8220d894d8f3281b1aa9dd6a04c9cf3efd411	.	26.1+	803	.agents/*
+bozsikarmand/ai-db-insights	33944d0792260357dd4353b5b8087d90d5c6b1c4	.	26.1+	33
+ash2osh/APEX_THEME_FACTORY	ba86481022a8ba40137ec3b1d2b214760e11725b	.	26.1+	130	.agents/*
+caotrinhthinh/Oracle_apex	6e48139bb768c9828fc942284276978bcba41480	.	26.1+	48	.agents/*
