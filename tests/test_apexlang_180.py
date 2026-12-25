@@ -251,3 +251,14 @@ def test_an_escaped_argument_does_not_hide_the_next(tmp_path, args, rules):
     assert _db(tmp_path / "a", f"begin htp.p(apex_lang.message('X', {args})); end;\n/\n") == rules
     fn = "create or replace function f(a varchar2, b varchar2) return varchar2 is begin return a || b; end;\n/\n"
     assert _db(tmp_path / "b", fn + f"begin htp.p(f({args})); end;\n/\n") == rules
+
+
+def test_a_workspace_export_keeps_its_password_findings(tmp_path):
+    call = "wwv_imp_workspace.create_password_history(\n p_id=>1,\n p_user_id=>2,\n p_password=>'AB3F09C1D2E4F5061728394A5B6C7D8E');"
+    (tmp_path / "w1.sql").write_text(f"begin\n{call}\nend;\n/\n", encoding="utf-8")
+    assert [f.severity for f in scan_path(tmp_path, notes=[])[0]][:1] == ["high"]
+
+
+def test_a_json_writer_runs_no_sql(tmp_path):
+    assert _db(tmp_path / "a", "begin apex_json.write(:P1_X); end;\n/\n") == []
+    assert _db(tmp_path / "b", "declare c sys_refcursor; begin open c for :P1_X; apex_json.write(c); end;\n/\n") == ["DF004"]

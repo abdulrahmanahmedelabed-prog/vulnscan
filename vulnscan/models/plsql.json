@@ -178,7 +178,6 @@
     "apex_collection.create_coll_from_query_b",
     "apex_exec.open_query_context",
     "apex_util.json_from_sql",
-    "apex_json.write",
     "dbms_xmlgen.newcontext",
     "dbms_xmlgen.getxml",
     "dbms_xmlquery.newcontext",

@@ -23,7 +23,8 @@ from dataclasses import dataclass
 from .model import Finding
 from .plsql_frontend import tokenize
 
-_DETECT = re.compile(r"wwv_(?:flow_(?:imp|api)(?:_page|_shared)?|imp_workspace)\s*\.\s*create_", re.I)
+# not a workspace export (its users, credentials …), which is read as plain PL/SQL
+_DETECT = re.compile(r"wwv_(?:flow_(?:imp|api)(?:_page|_shared)?\s*\.\s*create_|imp_workspace\s*\.\s*create_flow\s*\()", re.I)
 _SUBST = re.compile(r"&([A-Z][A-Z0-9_$#]*)(?:!([A-Z]+))?\.")
 BUILTIN_SUBST = {"APP_ID", "APP_PAGE_ID", "APP_SESSION", "APP_ALIAS", "APP_PAGE_ALIAS", "APP_IMAGES", "IMAGE_PREFIX",
                  "WORKSPACE_IMAGES", "THEME_IMAGES", "THEME_DB_IMAGES", "APP_FILES", "WORKSPACE_FILES", "APEX_FILES",

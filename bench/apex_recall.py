@@ -121,9 +121,10 @@ def measure(app: Path, report: Path, out: Path, limit: int, seconds: int, skip: 
         text = p.read_bytes().decode("utf-8", "surrogateescape")
         if len(text) < 20_000_000:
             for kind, a, b, new in sites(text, "wwv_flow" in text[:20_000]):
-                # a report names the line where the statement or the region's code starts, or the changed line
+                # a report names the changed line, or the line where the statement or the region's code starts or ends
                 start = max(text.rfind(s, 0, a) for s in (";", "p_plug_source=>")) if kind != "sql" else a
-                found.append((kind, p.relative_to(app).as_posix(), text.count("\n", 0, start) + 1, text.count("\n", 0, b) + 1,
+                stop = max(b, text.find(";", b))
+                found.append((kind, p.relative_to(app).as_posix(), text.count("\n", 0, start) + 1, text.count("\n", 0, stop) + 1,
                               a, b, new))
     changes = _spread(found, limit, random.Random(app.name))
     if not changes:
