@@ -4849,8 +4849,8 @@ def _is_bundle(path: str, text: str, others) -> bool:
 def _language(rel: str) -> str | None:
     low = rel.lower()
     from .plsql_frontend import PLSQL_EXTS
-    if low.endswith(PLSQL_EXTS + (".yaml", ".yml", ".xml", ".json")):
-        return "plsql"     # .yaml/.xml/.json only reach the engine when they carry Oracle code (see scanner)
+    if low.endswith(PLSQL_EXTS + (".apx", ".yaml", ".yml", ".xml", ".json")):
+        return "plsql"     # .apx/.yaml/.xml/.json only reach the engine when they carry Oracle code (see scanner)
     if low.endswith(PY_EXTS):
         return "python"
     if low.endswith(JS_EXTS) and not low.endswith((".d.ts", ".min.js")):
@@ -5783,7 +5783,7 @@ def _label_findings(findings: list, ranges: list) -> None:
 
 def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
     """PL/SQL sources and Oracle APEX exports (application / page / plug-in), plus embedded JavaScript and Java."""
-    from . import apex_export, cfamily_frontend, js_frontend, plsql_authz
+    from . import apex_export, apexlang, cfamily_frontend, js_frontend, plsql_authz
     from . import plsql_frontend as pf
     projects, findings = [], []
     units_by_file: list = []
@@ -5815,7 +5815,26 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
 
     columns = pf.inert_columns(t for t in files.values() if len(t) <= 60_000_000)
     downloads = pf.download_routines(t for r, t in files.items()
-                                     if r.lower().endswith(pf.PLSQL_EXTS + (".yaml", ".yml")) and len(t) <= 60_000_000)
+                                     if r.lower().endswith(pf.PLSQL_EXTS + (".apx", ".yaml", ".yml")) and len(t) <= 60_000_000)
+
+    # APEXlang (.apx): one folder per application, its id in deployments/default.json; its own file and the page files
+    # are read apart. The same for a .sql export split into files (application/create_application.sql, pages/…)
+    lang_apps: dict = {}         # folder -> {"id", "facts"}
+    split_facts: dict = {}       # application id -> facts, from the file that defines the application
+    sign_in: dict = {}           # application -> [current authentication scheme, [checks of its files]]
+    for rel, text in files.items():
+        low = rel.replace("\\", "/").lower()
+        folder = rel.replace("\\", "/").rpartition("/")[0]
+        if low.endswith("application.apx") and low.rpartition("/")[2] == "application.apx" and apexlang.is_apexlang(text, rel):
+            lang_apps.setdefault(folder, {"id": None, "facts": None})["facts"] = apexlang.application_facts(text)
+        elif low.endswith(".sql") and len(text) <= 60_000_000 and "create_flow" in text:
+            facts = apex_export.split_application_facts(text)
+            if facts:
+                split_facts[apex_export.application_id(text)] = facts
+    for rel, text in files.items():
+        folder = rel.replace("\\", "/").rpartition("/")[0].rpartition("/")[0]
+        if folder in lang_apps and apexlang.is_deployment(rel, text):
+            lang_apps[folder]["id"] = apexlang.deployment_id(text)
 
     def yaml_app(rel):
         parts = rel.replace("\\", "/").split("/")[:-1]
@@ -5894,6 +5913,32 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             for pg, pinfo in yinfo["pages"].items():
                 sec["pages"].setdefault(pg, pinfo)
             apex_sites.extend((rel, b, app_id, "yaml") for b in blocks if b.comp)
+        elif low.endswith(".apx"):
+            if not apexlang.is_apexlang(text, rel):
+                continue
+            diag["language"] = "apexlang"
+            folder = apexlang.app_root(rel, lang_apps)
+            app = lang_apps.get(folder, {"id": None, "facts": None})
+            blocks, afind, ainfo = apexlang.extract(text, rel, app["facts"])
+            findings.extend(afind)
+            add_blocks(rel, blocks, diag)
+            app_id = app["id"] or (f"apx:{folder}" if folder is not None else None)
+            export_of[rel] = (app["id"], "yaml")         # like the YAML form: dropped where the .sql form says the same
+            sec = apex_sec.setdefault(app_id, {"app_scheme": "", "schemes": {}, "pages": {}})
+            sec["app_scheme"] = sec["app_scheme"] or ainfo["app_scheme"]
+            for name, group in (("schemes", ainfo["schemes"]), ("pages", ainfo["pages"])):
+                for k, v in group.items():
+                    sec[name].setdefault(k, v)
+            apex_sites.extend((rel, b, app_id, "yaml") for b in blocks if b.comp)
+            if app_id is not None:
+                known = apps.setdefault(("apx", app_id), {"defs": {}, "refs": set(), "parts": set()})
+                if ainfo["plugins"]:
+                    known["defs"][rel] = ainfo["plugins"]
+                known["refs"].update(ainfo["plugin_refs"])
+                known["parts"].update(ainfo["parts"])
+            known = sign_in.setdefault(("apx", app_id), ["", []])
+            known[0] = known[0] or ainfo["checks"].auth_ref
+            known[1].append(ainfo["checks"])
         elif low.endswith(".xml"):
             diag["language"] = "xml"
             for start, script in apex_export.xml_scripts(text):
@@ -5909,7 +5954,12 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 app["defs"][rel] = pdefs
             app["refs"].update(prefs)
             app["parts"].update(holds)
-            blocks, afind, sfiles, ainfo = apex_export.extract_full(text, rel)
+            app_id = apex_export.application_id(text)
+            blocks, afind, sfiles, ainfo = apex_export.extract_full(text, rel, split_facts.get(app_id) if app_id else None)
+            if app_id:
+                known = sign_in.setdefault(("sql", app_id), ["", []])
+                known[0] = known[0] or ainfo["checks"].auth_ref
+                known[1].append(ainfo["checks"])
             findings.extend(afind)
             js_files.update(sfiles)
             add_blocks(rel, blocks + apex_export.extract_ords(text, rel), diag)
@@ -5927,6 +5977,13 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
         else:
             add_plsql_text(rel, text, 0, diag)
         diags[rel] = diag
+    for current, parts in sign_in.values():
+        if current and not any(c.auth_ref and current in c.auth for c in parts):     # the scheme is in a file of its own
+            for c in parts:
+                before = len(c.out)
+                if c.current_authentication(current):
+                    findings.extend(c.out[before:])
+                    break
     # Java stored in the database runs in the same project, so PL/SQL call specs flow into the Java methods
     models = load_models_for("plsql", models_dirs)
     if java_trees:

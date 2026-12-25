@@ -21,7 +21,7 @@ from .model import Finding, assign_groups
 from .rules import RULES, SENSITIVE_FILES, Rule, weak_credential_entry
 from . import taint, vql
 from .plsql_frontend import PLSQL_EXTS
-from . import apex_export, cfamily_frontend, stored
+from . import apex_export, apexlang, cfamily_frontend, stored
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pycache__",
@@ -1197,7 +1197,7 @@ def frontend_notes(projects) -> list[str]:
 # the incremental cache with --cache. The inter-procedural analysis then runs once, over every file, in this process.
 _DATAFLOW_EXTS = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".java", ".kt", ".kts", ".cs", ".go",
                   ".php", ".phtml", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".rs", ".swift", ".rb",
-                  ".rake", ".erb") + PLSQL_EXTS
+                  ".rake", ".erb", ".apx") + PLSQL_EXTS
 _SERVER_TEMPLATE_EXTS = (".html", ".htm", ".jinja", ".jinja2", ".j2", ".tmpl", ".djhtml",
                          ".ejs", ".hbs", ".handlebars", ".mustache", ".pug", ".jade", ".njk", ".nunjucks", ".swig")
 _VENDOR_CHECK_EXTS = (".js", ".cjs", ".mjs", ".css")
@@ -1260,7 +1260,7 @@ def _file_stage(p: pathlib.Path, rel: str, rules: list[Rule], ignore_rules: set[
     if suffix in (".yaml", ".yml", ".xml", ".json") and not name.endswith(".min.json") and src is None \
             and len(raw) <= MAX_PLSQL_BYTES:
         t = get_text()               # APEX readable exports, Liquibase/SQLcl changelogs and ORDS definitions carry Oracle code
-        if apex_export.is_oracle_container(t, rel):
+        if apex_export.is_oracle_container(t, rel) or suffix == ".json" and apexlang.is_deployment(rel, t):
             src = t
         elif suffix == ".xml" and cfamily_frontend.is_mybatis_mapper(t):
             src = t                  # MyBatis mapper XML: the `${…}` SQL of the project's Java mapper interfaces
