@@ -287,6 +287,7 @@ def _facts(c: Comp, page: str | None, name: str) -> dict:
     if c.kind == "authentication":
         code = c.props.get("source.plsqlCode")
         out = {"p_id": at("", c.id), "p_name": at("name", name),
+               "p_cookie_name": at("sessionSharing.cookieName", c.get("sessionSharing.cookieName")),
                "p_scheme_type": at("type", "NATIVE_DAD" if c.get("type") == "noAuth" else c.get("type")),
                "p_use_secure_cookie_yn": at("sessionSharing.secure", _bool(c.get("sessionSharing.secure"), "N"))}
         if code is not None:
@@ -415,7 +416,7 @@ def extract(text: str, rel: str, app_facts=None) -> tuple[list, list, dict]:
     findings.extend(checks.finish())
     info["checks"] = checks
     info["plugins"] = [(c.id, c.line, f"{ax.COMPONENT_AR['plugin']}: {c.get('name') or c.id}") for c in roots if c.kind == "plugin"]
-    info["plugin_refs"] = {m.upper() for m in re.findall(r"^\s*\w+:\s*plugin/([\w$-]+)\s*$", text, re.M)}
+    info["plugin_refs"] = {m.upper() for m in re.findall(r"^\s*\w+:\s*(?:plugin|appTemplateComponent)/([\w$-]+)\s*$", text, re.M)}
     info["parts"] = {"app": {"flow"}, "page": {"page"}}.get(roots[0].kind, set()) if roots else set()
     return blocks, findings, info
 

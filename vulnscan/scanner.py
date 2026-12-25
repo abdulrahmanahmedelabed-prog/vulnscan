@@ -303,6 +303,11 @@ ENTROPY_RULE = {"id": "SEC011", "severity": "high", "cwe": "CWE-798",
                 "advice": "تحقّق: إن كان سرًّا حقيقيًا فأبطله وانقله إلى متغير بيئة أو مدير أسرار."}
 
 
+# Long random text every visitor receives or that expires in minutes: the page-speed snippet a content network (Akamai
+# mPulse) adds to a saved page, and the signature of one signed HTTP request (it proves a key, it is not the key).
+_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\balgorithm="rsa-sha256",\s*headers=["]""")
+
+
 def _shannon(s: str) -> float:
     if not s:
         return 0.0
@@ -624,7 +629,7 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
         # generic entropy check only if no explicit secret rule already matched this line
         starts = _BLOB_START.search(line)
         in_blob = bool(starts) or (in_blob and bool(_BLOB_PIECE.match(line)))
-        if not line_hits and entropy_on and not in_key:
+        if not line_hits and entropy_on and not in_key and not _PUBLIC_VALUE.search(line):
             findings.extend(_entropy_findings(rel, lineno, line, prev_ctx, in_blob))
     return findings
 

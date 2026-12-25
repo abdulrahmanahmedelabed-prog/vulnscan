@@ -587,6 +587,22 @@ def _safe_static_param(ann) -> bool:
     return bool(pat) and pat.startswith("^") and pat.endswith("$") and not _PERMISSIVE_RE.search(pat)
 
 
+def _names_host(node) -> bool:
+    """Is this left part of a concatenation the start of a URL that already ends its host: `'https://host/…'`, or a
+    value the caller found untainted followed by a literal that starts with "/"?"""
+    parts = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        parts.append(node.right)
+        node = node.left
+    parts.append(node)
+    parts.reverse()
+    head = parts[0]
+    if isinstance(head, ast.Constant):
+        return isinstance(head.value, str) and bool(re.match(r"(?i)[a-z][a-z0-9+.-]*://[^/?#@]+[/?#]", head.value))
+    return any(isinstance(p, ast.Constant) and isinstance(p.value, str) and p.value.startswith("/")
+               and not p.value.startswith("//") for p in parts[1:])
+
+
 class _TrackDict(dict):
     """A dict that records which keys are read while `holder[0]` is a set: the dependencies of the function being
     summarized, so the fixpoint re-analyzes only functions whose inputs changed (a worklist, not 16 full passes)."""
@@ -937,9 +953,14 @@ def _blocks_before(parents, fn, node):
     return out
 
 
+def _least_escaped(origins: list):
+    """Of the origins the arguments of a call carry, the first of those escaped for the fewest contexts."""
+    return min(origins, key=lambda o: len(_safe_for(o))) if origins else None
+
+
 def _shell_launcher(elts) -> bool:
     """["sh", "-c", script] / ["cmd", "/c", line]: the third element is a whole command line, not one argument."""
-    if len(elts) < 3 or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in elts[:2]):
+    if len(elts) < 2 or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in elts[:2]):
         return False
     return elts[0].value.replace("\\", "/").rsplit("/", 1)[-1] in _SHELLS and elts[1].value in _SHELL_FLAGS
 
@@ -1994,6 +2015,8 @@ class Project:
         arg = call.args[0] if call.args else kw.get("args")
         if arg is None:
             return False
+        if isinstance(arg, ast.BinOp):
+            return self._list_elem_only(mod, cls, arg, env)
         if isinstance(arg, (ast.List, ast.Tuple)):
             return bool(arg.elts) and self._taint(mod, cls, arg.elts[0], env) is None and not _shell_launcher(arg.elts)
         if isinstance(arg, ast.Name):
@@ -2036,6 +2059,8 @@ class Project:
 
     def _list_elem_only(self, mod, cls, arg, env) -> bool:
         """An argv list whose program (element 0) is fixed and not a shell: only its arguments can be tainted."""
+        if isinstance(arg, ast.BinOp) and isinstance(arg.op, ast.Add) and isinstance(arg.left, (ast.List, ast.Tuple)):
+            return self._list_elem_only(mod, cls, arg.left, env)         # ["git", "log"] + args
         if isinstance(arg, (ast.List, ast.Tuple)):
             return bool(arg.elts) and self._taint(mod, cls, arg.elts[0], env) is None and not _shell_launcher(arg.elts)
         return isinstance(arg, ast.Name) and arg.id in env.elem
@@ -2578,7 +2603,11 @@ class Project:
             if hit is not None:
                 return hit
         if isinstance(node, ast.BinOp):
-            return self._taints(mod, cls, node.left, env) + self._taints(mod, cls, node.right, env)
+            left, right = self._taints(mod, cls, node.left, env), self._taints(mod, cls, node.right, env)
+            if right and not left and self.m.get("language") == "plsql" and isinstance(node.op, ast.Add) and _names_host(node.left):
+                # `g_base_url || '/' || model`: the value lands after the host, so it does not choose the server
+                right = [(o[0], o[1], _trail(o), _safe_for(o) | {"CWE-918"}) + tuple(o[4:]) for o in right]
+            return left + right
         if isinstance(node, ast.BoolOp):
             out = []
             for v in node.values:
@@ -2849,14 +2878,15 @@ class Project:
                     skind = None
             if skind == "all":
                 return None
+            found: list = []             # what the arguments carry: an escaped one must not hide an unescaped one after it
             if skind:
                 # escaped for one context only: still tainted for every other kind of sink
                 for a in list(node.args) + [k.value for k in node.keywords] + \
                         ([node.func.value] if isinstance(node.func, ast.Attribute) else []):
                     o = self._taint(mod, cls, a, env)
                     if o:
-                        return (o[0], o[1], _trail(o), _safe_for(o) | skind)
-                return None
+                        found.append((o[0], o[1], _trail(o), _safe_for(o) | skind))
+                return _least_escaped(found)
             f = node.func
             if self.m.get("language") == "python" and _callee_bare(node) == "make_response" \
                     and canon.split(".")[0] in ("flask", "make_response"):
@@ -2920,23 +2950,24 @@ class Project:
                             if o and summ.get("ret_safe", {}).get(pname):
                                 o = (o[0], o[1], _trail(o), _safe_for(o) | summ["ret_safe"][pname]) + tuple(o[4:])
                             if o:
-                                return _with_step(o, _step(self.gfuncs[q]["path"], summ["ret_line"],
-                                                           f"يمرّ عبر {self.gfuncs[q]['name']}() ويُعاد"))
+                                found.append(_with_step(o, _step(self.gfuncs[q]["path"], summ["ret_line"],
+                                                                 f"يمرّ عبر {self.gfuncs[q]['name']}() ويُعاد")))
+                    if found:
+                        return _least_escaped(found)
                     for fld in summ["ret_fields"]:
                         if fld in fields:
                             return fields[fld]
                         if is_self:
                             return ("field", fld, ())
                 return None
-            if isinstance(node.func, ast.Attribute):
-                o = self._taint(mod, cls, node.func.value, env)
-                if o:
-                    return o
-            for a in list(node.args) + [k.value for k in node.keywords]:
+            for a in ([node.func.value] if isinstance(node.func, ast.Attribute) else []) + list(node.args) \
+                    + [k.value for k in node.keywords]:
                 o = self._taint(mod, cls, a, env)
-                if o:
+                if o and not _safe_for(o):
                     return o
-            return None
+                if o:
+                    found.append(o)
+            return _least_escaped(found)
         return None
 
     def _header_sinks(self, mod, call) -> list:
@@ -5960,6 +5991,8 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 known = sign_in.setdefault(("sql", app_id), ["", []])
                 known[0] = known[0] or ainfo["checks"].auth_ref
                 known[1].append(ainfo["checks"])
+            for b in blocks:
+                b.code = apex_export.settle_binds(b.code, split_facts.get(app_id, {}).get("constants") if app_id else None)
             findings.extend(afind)
             js_files.update(sfiles)
             add_blocks(rel, blocks + apex_export.extract_ords(text, rel), diag)
@@ -5975,7 +6008,9 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 script_ranges.append((rel, sline, sline + script.count("\n"), label))
                 add_plsql_text(rel, script, sline - 1, diag)
         else:
-            add_plsql_text(rel, text, 0, diag)
+            # SQL*Plus variables (`VARIABLE x …`, `ACCEPT x …`): set by whoever runs the script, not by a visitor
+            own = {n.upper() for n in re.findall(r"(?im)^[ \t]*(?:var(?:iable)?|accept)[ \t]+(\w+)[ \t]+[a-z]", text)}
+            add_plsql_text(rel, apex_export.settle_binds(text, own), 0, diag)
         diags[rel] = diag
     for current, parts in sign_in.values():
         if current and not any(c.auth_ref and current in c.auth for c in parts):     # the scheme is in a file of its own

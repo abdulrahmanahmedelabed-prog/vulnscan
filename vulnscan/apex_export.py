@@ -241,7 +241,7 @@ class _ConfigChecks:
             alias = (decoded.get("p_alias", (None,))[0] or "").strip().upper()
             self.pages[pg] = {"public": raw("p_page_is_public_y_n") == "Y", "role": bool(raw("p_required_role")),
                               "prot": raw("p_protection_level"), "line": line("p_id") or line("p_name"), "label": label,
-                              "dml": [], "alias": alias,
+                              "dml": [], "alias": alias, "open_items": 0,
                               "login": "LOGIN" in (decoded.get("p_name", (None,))[0] or "").upper() or alias in LOGIN_ALIASES}
             self.pages[pg]["prot_line"] = line("p_protection_level")
         elif fname == "create_page_process":
@@ -259,6 +259,8 @@ class _ConfigChecks:
                 real_dml = "FORM_DML" in ptype or "IG_DML" in ptype or writes
                 self.pages[pg]["dml"].append((line("p_process_name") or line("p_id"), label, real_dml))
         elif fname == "create_page_item":
+            if pg in self.pages and raw("p_protection_level") in ("", "N"):
+                self.pages[pg]["open_items"] += 1            # a value in the page's URL reaches this item
             if raw("p_display_as") in ("NATIVE_HIDDEN", "HIDDEN") and raw("p_attribute_01") == "N":
                 self._f("APX019", line("p_attribute_01"), label)
         elif fname == "create_flow_process":
@@ -274,6 +276,8 @@ class _ConfigChecks:
             self._f("APX014", sd.get("p_scheme_type", (None, 0))[1], slabel)
         if (sd.get("p_use_secure_cookie_yn", (None, 0, ""))[2] or "").upper() == "N":
             self._f("APX013", sd.get("p_use_secure_cookie_yn", (None, 0))[1], slabel)
+            if not sd.get("p_cookie_name", (None, 0, ""))[2]:
+                self.out[-1].severity = "low"        # the setting shows only with Session Sharing: Custom; nobody chose this
         return True
 
     def finish(self) -> list:
@@ -286,7 +290,7 @@ class _ConfigChecks:
             if str(pg).upper() in self.login_refs or info.get("alias") in self.login_refs and info.get("alias"):
                 info["login"] = True                           # the page the application's login URL opens
             # C: checksum, U: no arguments supported, D: no URL access; an unrestricted page (N) has no level in the export
-            if info["prot"] in ("", "N") and not info["login"] and str(pg) != "0":
+            if info["prot"] in ("", "N") and not info["login"] and info["open_items"] and str(pg) != "0":
                 self._f("APX018", info.get("prot_line") or info["line"], info["label"])
             real = [d for d in info["dml"] if d[2]]
             if not info["dml"] or (info["login"] and not real):
@@ -311,6 +315,9 @@ _LOGIN_URL = re.compile(r"\bp_login_url\s*=>\s*'([^'\n]*)'", re.I)
 _FLOW_SCHEME = re.compile(r"\bp_security_scheme\s*=>\s*(?:'([^'\n]*)'|(\w[^\n,]*))", re.I)
 
 
+_SUBST_NAME = re.compile(r"\bp_substitution_string_\d+\s*=>\s*'(\w+)'", re.I)
+
+
 def split_application_facts(text: str) -> dict | None:
     """What the page files of an export split into files need from its create_application.sql: whether the application
     has an authorization scheme, and its sign-in page. None: this file does not define the application."""
@@ -323,7 +330,17 @@ def split_application_facts(text: str) -> dict | None:
     refs: set = set()
     for u in _LOGIN_URL.finditer(text):
         refs |= _login_page_refs(u.group(1))
-    return {"restricted": bool(raw) and raw.upper() not in ("NULL", "MUST_NOT_BE_PUBLIC_USER"), "login_refs": refs}
+    constants = {n.upper() for n in _SUBST_NAME.findall(text, m.end(), end.start() if end else len(text))}
+    return {"restricted": bool(raw) and raw.upper() not in ("NULL", "MUST_NOT_BE_PUBLIC_USER"), "login_refs": refs,
+            "constants": constants}
+
+
+def settle_binds(code: str, constants) -> str:
+    """Bind variables whose value the application or the script itself fixes (application substitution strings,
+    SQL*Plus variables), written as the built-in :APP_ID, which no visitor sets."""
+    if not constants:
+        return code
+    return re.sub(r"(?<![\w:]):(\w+)\b(?!\s*:)", lambda m: ":APP_ID" if m.group(1).upper() in constants else m.group(0), code)
 
 
 def _login_page_refs(url: str) -> set:
@@ -755,6 +772,12 @@ def _classify(fname: str, pname: str, text: str, decoded: dict) -> str | None:
         return "plsql"
     if pname not in CODE_PARAMS and not pname.startswith("p_attribute_"):
         return None
+    if pname.startswith("p_attribute_"):
+        link = re.match(r"\s*(javascript:|f\?p=|https?://)", text, re.I)
+        if link:                                     # a link, whose substitutions are not code unless it runs a script
+            return "js" if link.group(1).lower() == "javascript:" else None
+        if not re.search(r"_\d+$|sql|quer|statement|code|body|expression|html", pname):
+            return None                              # a named setting (APEX 24.2+): `node_label_column`, `tooltip`
     tparams = TYPE_OF.get(pname, []) if not pname.startswith("p_attribute_") else ATTR_TYPES
     typ = " ".join(decoded[p][2] for p in tparams if p in decoded and p != pname)
     if "JAVASCRIPT" in typ or (action == "NATIVE_JAVASCRIPT_CODE" and pname == "p_attribute_01"):
@@ -1021,7 +1044,9 @@ def extract_full(text: str, rel: str, app_facts=None) -> tuple[list[Block], list
         if fname == "create_page_item":
             stype = decoded.get("p_source_type", (None, 0, ""))[2]
             col = decoded.get("p_source", (None,))[0]
-            if col and ("REGION_SOURCE_COLUMN" in stype or "DB_COLUMN" in stype) and re.fullmatch(r"[A-Za-z][\w$#]*", col.strip()):
+            # a Display Only item is never typed in: APEX rejects a submitted value that differs from the one it wrote
+            if col and "DISPLAY_ONLY" not in decoded.get("p_display_as", (None, 0, ""))[2] and \
+                    ("REGION_SOURCE_COLUMN" in stype or "DB_COLUMN" in stype) and re.fullmatch(r"[A-Za-z][\w$#]*", col.strip()):
                 form_items.append((pg, name, col.strip().upper(), decoded.get("p_item_source_plug_id", (None, 0, ""))[2],
                                    decoded.get("p_source", (None, 0))[1], label))
         # disabled output escaping
