@@ -587,6 +587,22 @@ def _safe_static_param(ann) -> bool:
     return bool(pat) and pat.startswith("^") and pat.endswith("$") and not _PERMISSIVE_RE.search(pat)
 
 
+def _names_host(node) -> bool:
+    """Is this left part of a concatenation the start of a URL that already ends its host: `'https://host/…'`, or a
+    value the caller found untainted followed by a literal that starts with "/"?"""
+    parts = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        parts.append(node.right)
+        node = node.left
+    parts.append(node)
+    parts.reverse()
+    head = parts[0]
+    if isinstance(head, ast.Constant):
+        return isinstance(head.value, str) and bool(re.match(r"(?i)[a-z][a-z0-9+.-]*://[^/?#@]+[/?#]", head.value))
+    return any(isinstance(p, ast.Constant) and isinstance(p.value, str) and p.value.startswith("/")
+               and not p.value.startswith("//") for p in parts[1:])
+
+
 class _TrackDict(dict):
     """A dict that records which keys are read while `holder[0]` is a set: the dependencies of the function being
     summarized, so the fixpoint re-analyzes only functions whose inputs changed (a worklist, not 16 full passes)."""
@@ -937,9 +953,14 @@ def _blocks_before(parents, fn, node):
     return out
 
 
+def _least_escaped(origins: list):
+    """Of the origins the arguments of a call carry, the first of those escaped for the fewest contexts."""
+    return min(origins, key=lambda o: len(_safe_for(o))) if origins else None
+
+
 def _shell_launcher(elts) -> bool:
     """["sh", "-c", script] / ["cmd", "/c", line]: the third element is a whole command line, not one argument."""
-    if len(elts) < 3 or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in elts[:2]):
+    if len(elts) < 2 or not all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in elts[:2]):
         return False
     return elts[0].value.replace("\\", "/").rsplit("/", 1)[-1] in _SHELLS and elts[1].value in _SHELL_FLAGS
 
@@ -1994,6 +2015,8 @@ class Project:
         arg = call.args[0] if call.args else kw.get("args")
         if arg is None:
             return False
+        if isinstance(arg, ast.BinOp):
+            return self._list_elem_only(mod, cls, arg, env)
         if isinstance(arg, (ast.List, ast.Tuple)):
             return bool(arg.elts) and self._taint(mod, cls, arg.elts[0], env) is None and not _shell_launcher(arg.elts)
         if isinstance(arg, ast.Name):
@@ -2036,6 +2059,8 @@ class Project:
 
     def _list_elem_only(self, mod, cls, arg, env) -> bool:
         """An argv list whose program (element 0) is fixed and not a shell: only its arguments can be tainted."""
+        if isinstance(arg, ast.BinOp) and isinstance(arg.op, ast.Add) and isinstance(arg.left, (ast.List, ast.Tuple)):
+            return self._list_elem_only(mod, cls, arg.left, env)         # ["git", "log"] + args
         if isinstance(arg, (ast.List, ast.Tuple)):
             return bool(arg.elts) and self._taint(mod, cls, arg.elts[0], env) is None and not _shell_launcher(arg.elts)
         return isinstance(arg, ast.Name) and arg.id in env.elem
@@ -2578,7 +2603,11 @@ class Project:
             if hit is not None:
                 return hit
         if isinstance(node, ast.BinOp):
-            return self._taints(mod, cls, node.left, env) + self._taints(mod, cls, node.right, env)
+            left, right = self._taints(mod, cls, node.left, env), self._taints(mod, cls, node.right, env)
+            if right and not left and self.m.get("language") == "plsql" and isinstance(node.op, ast.Add) and _names_host(node.left):
+                # `g_base_url || '/' || model`: the value lands after the host, so it does not choose the server
+                right = [(o[0], o[1], _trail(o), _safe_for(o) | {"CWE-918"}) + tuple(o[4:]) for o in right]
+            return left + right
         if isinstance(node, ast.BoolOp):
             out = []
             for v in node.values:
@@ -2778,6 +2807,9 @@ class Project:
                 o = self._taint(mod, cls, node.args[0], env)
                 return (o[0], o[1], _trail(o), _safe_for(o) | strip) + tuple(o[4:]) if o else None
         if self.m.get("language") == "plsql" and isinstance(node, ast.Call) and _dotted(node.func) in ("replace", "sys.replace"):
+            if len(node.args) == 3 and [getattr(a, "value", None) for a in node.args[1:]] == ["'", "''"]:
+                o = self._taint(mod, cls, node.args[0], env)      # quotes doubled: the text stays inside its literal
+                return (o[0], o[1], _trail(o), _safe_for(o) | {"CWE-89"}) + tuple(o[4:]) if o else None
             inner = _plsql_crlf_stripped(node)
             if inner is not None:          # CR and LF removed: no header / log line can be forged
                 o = self._taint(mod, cls, inner, env)
@@ -2849,14 +2881,15 @@ class Project:
                     skind = None
             if skind == "all":
                 return None
+            found: list = []             # what the arguments carry: an escaped one must not hide an unescaped one after it
             if skind:
                 # escaped for one context only: still tainted for every other kind of sink
                 for a in list(node.args) + [k.value for k in node.keywords] + \
                         ([node.func.value] if isinstance(node.func, ast.Attribute) else []):
                     o = self._taint(mod, cls, a, env)
                     if o:
-                        return (o[0], o[1], _trail(o), _safe_for(o) | skind)
-                return None
+                        found.append((o[0], o[1], _trail(o), _safe_for(o) | skind))
+                return _least_escaped(found)
             f = node.func
             if self.m.get("language") == "python" and _callee_bare(node) == "make_response" \
                     and canon.split(".")[0] in ("flask", "make_response"):
@@ -2920,23 +2953,24 @@ class Project:
                             if o and summ.get("ret_safe", {}).get(pname):
                                 o = (o[0], o[1], _trail(o), _safe_for(o) | summ["ret_safe"][pname]) + tuple(o[4:])
                             if o:
-                                return _with_step(o, _step(self.gfuncs[q]["path"], summ["ret_line"],
-                                                           f"يمرّ عبر {self.gfuncs[q]['name']}() ويُعاد"))
+                                found.append(_with_step(o, _step(self.gfuncs[q]["path"], summ["ret_line"],
+                                                                 f"يمرّ عبر {self.gfuncs[q]['name']}() ويُعاد")))
+                    if found:
+                        return _least_escaped(found)
                     for fld in summ["ret_fields"]:
                         if fld in fields:
                             return fields[fld]
                         if is_self:
                             return ("field", fld, ())
                 return None
-            if isinstance(node.func, ast.Attribute):
-                o = self._taint(mod, cls, node.func.value, env)
-                if o:
-                    return o
-            for a in list(node.args) + [k.value for k in node.keywords]:
+            for a in ([node.func.value] if isinstance(node.func, ast.Attribute) else []) + list(node.args) \
+                    + [k.value for k in node.keywords]:
                 o = self._taint(mod, cls, a, env)
-                if o:
+                if o and not _safe_for(o):
                     return o
-            return None
+                if o:
+                    found.append(o)
+            return _least_escaped(found)
         return None
 
     def _header_sinks(self, mod, call) -> list:
@@ -4849,8 +4883,8 @@ def _is_bundle(path: str, text: str, others) -> bool:
 def _language(rel: str) -> str | None:
     low = rel.lower()
     from .plsql_frontend import PLSQL_EXTS
-    if low.endswith(PLSQL_EXTS + (".yaml", ".yml", ".xml", ".json")):
-        return "plsql"     # .yaml/.xml/.json only reach the engine when they carry Oracle code (see scanner)
+    if low.endswith(PLSQL_EXTS + (".apx", ".yaml", ".yml", ".xml", ".json")):
+        return "plsql"     # .apx/.yaml/.xml/.json only reach the engine when they carry Oracle code (see scanner)
     if low.endswith(PY_EXTS):
         return "python"
     if low.endswith(JS_EXTS) and not low.endswith((".d.ts", ".min.js")):
@@ -5783,7 +5817,7 @@ def _label_findings(findings: list, ranges: list) -> None:
 
 def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
     """PL/SQL sources and Oracle APEX exports (application / page / plug-in), plus embedded JavaScript and Java."""
-    from . import apex_export, cfamily_frontend, js_frontend, plsql_authz
+    from . import apex_export, apexlang, cfamily_frontend, js_frontend, plsql_authz
     from . import plsql_frontend as pf
     projects, findings = [], []
     units_by_file: list = []
@@ -5815,7 +5849,26 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
 
     columns = pf.inert_columns(t for t in files.values() if len(t) <= 60_000_000)
     downloads = pf.download_routines(t for r, t in files.items()
-                                     if r.lower().endswith(pf.PLSQL_EXTS + (".yaml", ".yml")) and len(t) <= 60_000_000)
+                                     if r.lower().endswith(pf.PLSQL_EXTS + (".apx", ".yaml", ".yml")) and len(t) <= 60_000_000)
+
+    # APEXlang (.apx): one folder per application, its id in deployments/default.json; its own file and the page files
+    # are read apart. The same for a .sql export split into files (application/create_application.sql, pages/…)
+    lang_apps: dict = {}         # folder -> {"id", "facts"}
+    split_facts: dict = {}       # application id -> facts, from the file that defines the application
+    sign_in: dict = {}           # application -> [current authentication scheme, [checks of its files]]
+    for rel, text in files.items():
+        low = rel.replace("\\", "/").lower()
+        folder = rel.replace("\\", "/").rpartition("/")[0]
+        if low.endswith("application.apx") and low.rpartition("/")[2] == "application.apx" and apexlang.is_apexlang(text, rel):
+            lang_apps.setdefault(folder, {"id": None, "facts": None})["facts"] = apexlang.application_facts(text)
+        elif low.endswith(".sql") and len(text) <= 60_000_000 and "create_flow" in text:
+            facts = apex_export.split_application_facts(text)
+            if facts:
+                split_facts[apex_export.application_id(text)] = facts
+    for rel, text in files.items():
+        folder = rel.replace("\\", "/").rpartition("/")[0].rpartition("/")[0]
+        if folder in lang_apps and apexlang.is_deployment(rel, text):
+            lang_apps[folder]["id"] = apexlang.deployment_id(text)
 
     def yaml_app(rel):
         parts = rel.replace("\\", "/").split("/")[:-1]
@@ -5894,6 +5947,32 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
             for pg, pinfo in yinfo["pages"].items():
                 sec["pages"].setdefault(pg, pinfo)
             apex_sites.extend((rel, b, app_id, "yaml") for b in blocks if b.comp)
+        elif low.endswith(".apx"):
+            if not apexlang.is_apexlang(text, rel):
+                continue
+            diag["language"] = "apexlang"
+            folder = apexlang.app_root(rel, lang_apps)
+            app = lang_apps.get(folder, {"id": None, "facts": None})
+            blocks, afind, ainfo = apexlang.extract(text, rel, app["facts"])
+            findings.extend(afind)
+            add_blocks(rel, blocks, diag)
+            app_id = app["id"] or (f"apx:{folder}" if folder is not None else None)
+            export_of[rel] = (app["id"], "yaml")         # like the YAML form: dropped where the .sql form says the same
+            sec = apex_sec.setdefault(app_id, {"app_scheme": "", "schemes": {}, "pages": {}})
+            sec["app_scheme"] = sec["app_scheme"] or ainfo["app_scheme"]
+            for name, group in (("schemes", ainfo["schemes"]), ("pages", ainfo["pages"])):
+                for k, v in group.items():
+                    sec[name].setdefault(k, v)
+            apex_sites.extend((rel, b, app_id, "yaml") for b in blocks if b.comp)
+            if app_id is not None:
+                known = apps.setdefault(("apx", app_id), {"defs": {}, "refs": set(), "parts": set()})
+                if ainfo["plugins"]:
+                    known["defs"][rel] = ainfo["plugins"]
+                known["refs"].update(ainfo["plugin_refs"])
+                known["parts"].update(ainfo["parts"])
+            known = sign_in.setdefault(("apx", app_id), ["", []])
+            known[0] = known[0] or ainfo["checks"].auth_ref
+            known[1].append(ainfo["checks"])
         elif low.endswith(".xml"):
             diag["language"] = "xml"
             for start, script in apex_export.xml_scripts(text):
@@ -5909,7 +5988,14 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 app["defs"][rel] = pdefs
             app["refs"].update(prefs)
             app["parts"].update(holds)
-            blocks, afind, sfiles, ainfo = apex_export.extract_full(text, rel)
+            app_id = apex_export.application_id(text)
+            blocks, afind, sfiles, ainfo = apex_export.extract_full(text, rel, split_facts.get(app_id) if app_id else None)
+            if app_id:
+                known = sign_in.setdefault(("sql", app_id), ["", []])
+                known[0] = known[0] or ainfo["checks"].auth_ref
+                known[1].append(ainfo["checks"])
+            for b in blocks:
+                b.code = apex_export.settle_binds(b.code, split_facts.get(app_id, {}).get("constants") if app_id else None)
             findings.extend(afind)
             js_files.update(sfiles)
             add_blocks(rel, blocks + apex_export.extract_ords(text, rel), diag)
@@ -5925,8 +6011,17 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
                 script_ranges.append((rel, sline, sline + script.count("\n"), label))
                 add_plsql_text(rel, script, sline - 1, diag)
         else:
-            add_plsql_text(rel, text, 0, diag)
+            # SQL*Plus variables (`VARIABLE x …`, `ACCEPT x …`): set by whoever runs the script, not by a visitor
+            own = {n.upper() for n in re.findall(r"(?im)^[ \t]*(?:var(?:iable)?|accept)[ \t]+(\w+)[ \t]+[a-z]", text)}
+            add_plsql_text(rel, apex_export.settle_binds(text, own), 0, diag)
         diags[rel] = diag
+    for current, parts in sign_in.values():
+        if current and not any(c.auth_ref and current in c.auth for c in parts):     # the scheme is in a file of its own
+            for c in parts:
+                before = len(c.out)
+                if c.current_authentication(current):
+                    findings.extend(c.out[before:])
+                    break
     # Java stored in the database runs in the same project, so PL/SQL call specs flow into the Java methods
     models = load_models_for("plsql", models_dirs)
     if java_trees:

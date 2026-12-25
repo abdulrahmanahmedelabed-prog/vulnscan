@@ -58,10 +58,11 @@ def main() -> int:
     ap.add_argument("dir", type=Path)
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=900, help="seconds for one application")
-    ap.add_argument("--holdout", action="store_true", help="the applications of apex_holdout.tsv, not used to change Kashif")
+    ap.add_argument("--holdout", action="store_true", help="the applications of apex_holdout.tsv")
+    ap.add_argument("--holdout-180", action="store_true", help="the applications of apex_holdout_180.tsv")
     a = ap.parse_args()
-    apps = corpus("apex_holdout.tsv" if a.holdout else "apex_corpus.tsv")
-    reports = a.dir / ("reports-holdout" if a.holdout else "reports")
+    apps = corpus("apex_holdout_180.tsv" if a.holdout_180 else "apex_holdout.tsv" if a.holdout else "apex_corpus.tsv")
+    reports = a.dir / ("reports-holdout-180" if a.holdout_180 else "reports-holdout" if a.holdout else "reports")
     reports.mkdir(parents=True, exist_ok=True)
     # one repository can hold several applications: check each out once, before the scans start
     where = {repo: checkout(a.dir, repo, sha) for repo, sha in {(r[0], r[1]) for r in apps}}

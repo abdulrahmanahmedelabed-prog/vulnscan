@@ -34,8 +34,8 @@ from a **local web UI** in English and Arabic.
   context-sensitive (k=2) points-to analysis; context-specific sanitizers (`html.escape` protects HTML only,
   not SQL or a shell); second-order (stored) injection through database tables.
 - **Rules and models** — 153 pattern rules, 48 dataflow and APEX rules and 19 built-in VQL queries (VQL is
-  Kashif's declarative query language over the program database), over 6,447 modelled library APIs
-  (1,047 sources, 4,617 sinks, 783 sanitizers).
+  Kashif's declarative query language over the program database), over 6,446 modelled library APIs
+  (1,047 sources, 4,616 sinks, 783 sanitizers).
 - **Fewer false positives on real code** — test, documentation and example code is recognised by its path: fixture
   noise there is dropped and the rest is lowered to info; vendored bundles are skipped. On the 35 open-source projects
   (of 38) that 0.9 could finish, findings went from 17,228 to 2,607 (critical and high: 4,345 to 783); half of 0.9's
@@ -65,8 +65,15 @@ from a **local web UI** in English and Arabic.
   GitHub Code Scanning and the VS Code SARIF viewer), with stable fingerprints; plus DefectDojo, SonarQube,
   GitLab SAST, Code Climate, JUnit XML, CSV, Jira, GitHub Issues, AWS Security Hub (ASFF) and OCSF.
 
-## What's new in 1.7
+## What's new in 1.8
 
+- **APEXlang (`.apx`)** — the source format of APEX 26.1 is analysed like SQL exports: code, data flow, settings.
+- **Settings of modern exports** — Kashif skipped the application settings of exports made since APEX 22, read one page
+  protection code backwards and did not read the named attributes of APEX 24.2. All three are fixed, so a new scan can
+  report findings that 1.7 missed.
+- **Tested on applications it had not seen**, and measured for what it misses, not only for false alarms:
+  [docs/apex-tested.md](docs/apex-tested.md).
+- **Before that, in 1.7:**
 - **Signed PDF compliance report (Pro)** — with a Pro or Team license and the Kashif Pro package,
   `--audit-report audit.pdf` writes the auditor report as a PDF in English or Arabic, signed with an Ed25519 key kept on
   your machine. See [Signed PDF compliance report](#signed-pdf-compliance-report-pro).
@@ -266,7 +273,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.7.1`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.0`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -351,14 +358,13 @@ still reports false positives. In 1.7.1 the last 38 Java false positives (XSS, F
 a helper method now stays escaped when the helper returns it, a general fix made for false positives in real Oracle APEX
 applications.
 
-### Oracle APEX: 55 real applications
+### Oracle APEX: real published applications
 
-There is no labelled benchmark for APEX, so Kashif is measured on 55 published applications (2,714 pages, APEX 18.1 to
-26.2) and every high or critical finding was read by hand. On the 49 that both
-versions finish within ten minutes, false positives fell from 168 of 354 findings in 1.7.0 to 7 of 193 in 1.7.1. Over all
-55, 9 of 224 are false. The fixes were made on these applications; on ten random repositories not used for that,
-5 of 31 are false (16%). The review is our own, and it does not measure
-what Kashif misses. The list, the method and the limits are in [docs/apex-tested.md](docs/apex-tested.md).
+There is no labelled benchmark for APEX, so Kashif is measured on published applications, and every high or critical finding
+in their APEX and PL/SQL code is read by hand. On 20 repositories it had not seen (1,769 pages), 4 of 44 such findings in the APEX and PL/SQL code were false
+(9%); in Python, C# and TypeScript tools next to them the rate was much higher. It is improved on 55 other applications (2,714
+pages, APEX 18.1 to 26.2). To see what it misses, we remove protections their owners wrote: Kashif reported all 101 removed
+bind variables, but only 10 of 20 values from a table whose escaping was removed. The review is our own. The list, the method and the limits are in [docs/apex-tested.md](docs/apex-tested.md).
 
 ### JavaScript and TypeScript: CodeQL's labelled security tests
 
@@ -456,7 +462,7 @@ generator-specific helper names are encoded in the engine.
 | Target | Coverage |
 |---|---|
 | Dataflow (taint) | Python, JavaScript/TypeScript, Java, Kotlin, C#, Go, PHP, C/C++, Rust, Swift, Ruby, PL/SQL |
-| Oracle | APEX application exports, plug-ins, PL/SQL packages, ORDS |
+| Oracle | APEX application exports (SQL, APEXlang `.apx`, readable YAML), plug-ins, PL/SQL packages, ORDS |
 | Android / JVM | APK, JAR, AAR, DEX (decompiled with jadx when installed) |
 | Config & CI | Dockerfile, docker-compose, GitHub Actions, AndroidManifest, iOS plist, config files |
 | Web (passive) | headers, CSP, TLS, cookies, exposed paths, rate-limited crawl (`--authorized` required) |
@@ -645,8 +651,13 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 تشفير ضعيف وتعطيل TLS، إعدادات خطرة (debug، CORS، 0.0.0.0)، أمان الموبايل، أمان الحاويات و CI،
 سلامة الذاكرة في C، تسجيل بيانات حساسة، وملفات لا يجوز شحنها (.env، مفاتيح SSH، قواعد بيانات).
 
-### الجديد في 1.7
+### الجديد في 1.8
 
+- **APEXlang ‏(`.apx`):** تُحلَّل الصيغة المصدرية في APEX 26.1 كتصديرات SQL: الكود وتدفق البيانات والإعدادات.
+- **إعدادات التصديرات الحديثة:** كان البرنامج يتجاهل إعدادات التطبيق في التصديرات منذ APEX 22، ويقرأ أحد رموز حماية الصفحة
+  معكوسًا، ولا يقرأ الخصائص المسمّاة في APEX 24.2. أُصلحت الثلاث، فقد يُظهر الفحص الجديد نتائج فاتت 1.7.
+- **اختبار على تطبيقات لم يرها،** مع قياس ما يفوته لا الإنذارات الكاذبة وحدها: [docs/apex-tested.md](docs/apex-tested.md).
+- **وقبل ذلك في 1.7:**
 - **تقرير امتثال PDF موقَّع (Pro):** مع ترخيص Pro أو Team وحزمة Kashif Pro يكتب `--audit-report audit.pdf` تقرير المدقق
   ملف PDF بالعربية أو الإنجليزية، موقَّعًا بمفتاح Ed25519 محفوظ على جهازك. التفاصيل في قسم «تقرير امتثال PDF موقَّع».
 - **الأمر `kashif verify-report` (مجاني):** يتحقق من أن التقرير الموقَّع لم يتغيّر منذ توقيعه، ومن المفتاح الذي وقّعه. لا
@@ -676,7 +687,7 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
   من 17,228 إلى 2,607 (الحرجة والعالية من 4,345 إلى 783)، وكان نصف نتائج 0.9 في كود الاختبارات والتوثيق والأمثلة.
 - **أسرع:** `--jobs N` لتوزيع الفحص على المعالجات، و`--cache DIR` لإعادة فحص مشروع لم يتغير بالنتائج نفسها: Django كاملًا
   (6,973 ملفًا) في 311–411 ثانية أول مرة على 4 معالجات افتراضية (كان 594 ثانية في 0.9)، و3.5 ثوانٍ عند الإعادة.
-- النماذج **6,447** واجهة مكتبة (مصادر 1,047، ونقاط خطر 4,617، ومعقّمات 783). التفاصيل في `CHANGELOG.md`.
+- النماذج **6,446** واجهة مكتبة (مصادر 1,047، ونقاط خطر 4,616، ومعقّمات 783). التفاصيل في `CHANGELOG.md`.
 
 ### فحص المواقع السلبي
 
@@ -845,18 +856,19 @@ app.post('/x', (req, res) => { run(req.body.c); });   // ← يُبلَّغ عن
 
 ### Oracle APEX وPL/SQL والمساعد الذكي
 
-اختُبر كاشِف على 55 تطبيق APEX حقيقيًا منشورًا؛ القائمة والأرقام والحدود في [docs/apex-tested.md](docs/apex-tested.md).
+اختُبر كاشِف على 55 تطبيق APEX حقيقيًا منشورًا، ثم على 20 مستودعًا لم يرها؛ القائمة والأرقام والحدود في [docs/apex-tested.md](docs/apex-tested.md).
 
 يفحص كاشِف كود قاعدة بيانات Oracle وتطبيقات APEX من المصدر، لا من الموقع فقط. ضع ملفات التصدير والحزم في مجلد وافحصه:
 
 ```
-kashif ./my-apex-app        # f100.sql أو application/pages/*.sql، وملفات .pkb/.pks/.sql/.trg
+kashif ./my-apex-app        # f100.sql أو application/pages/*.sql أو APEXlang (‏.apx)، وملفات .pkb/.pks/.sql/.trg
 ```
 
 | ما يُحلَّل | كيف |
 |---|---|
 | **PL/SQL** (`.sql` `.pkb` `.pks` `.pls` `.prc` `.fnc` `.trg` …) | الحزم والإجراءات والدوال والمشغّلات والكتل المجهولة، بتحليل تدفق البيانات نفسه عبر الحزم والملفات، مع الوسائط المسمّاة `p_x => v`. |
 | **ملف تصدير APEX** (تطبيق كامل أو صفحة أو إضافة) | يُستخرج كل كود من داخل استدعاءات `wwv_flow_imp_page.create_…`: العمليات، ومناطق PL/SQL، و"دالة تُعيد استعلام SQL"، والتحققات والحسابات والشروط، والإجراءات الديناميكية، ورمز الإضافات، وملفات JavaScript المضمّنة بالترميز الست عشري. كل نتيجة تشير إلى سطرها في ملف التصدير وإلى مكوّنها: «صفحة 10 › عملية: Save». وسكربتات التثبيت والترقية وإزالة التثبيت في كائنات الدعم (Supporting Objects، `create_install_script` و`p_deinstall_script_clob`) تُستخرج كذلك (صيغة `wwv_flow_string.join` و`wwv_flow_utilities.join` في APEX 5.0 و`varchar2_to_clob` في APEX 24.1+، والصيغ الأقدم: نص واحد بهروب `''`، و`unistr('\000a')`، و`s := s || …`، وهذه الأخيرة تُقرأ أيضًا لمصادر المناطق والعمليات في تصديرات APEX 4)، فتُحلَّل الحزم والإجراءات التي فيها بتحليل تدفق البيانات و`APX024` كأي ملف `.pkb`، وتشير نتائجها إلى سطرها في ملف التصدير: «سكربت كائنات الدعم: hr_pkg». |
+| **APEXlang** (`.apx`، ‏APEX 26.1+) | مجلد التطبيق بصيغة APEXlang (`application.apx` و`pages/` و`shared-components/`): يُحلَّل الكود داخل الأسوار ```` ``` ````، وإعدادات التطبيق والصفحات والعناصر والمصادقة والتفويض، بالقواعد نفسها. القيمة غير المكتوبة تُقرأ بقيمتها الافتراضية. وإن فُحص التطبيق نفسه بصيغتيه لا تتكرر النتيجة. |
 | **تصدير APEX المقروء (YAML)** | مجلد `readable/` (APEX 23.2+): تُقرأ الخصائص النصية (`pl/sql-code`، `sql-query`، `pl/sql-function-body-returning-sql-query`، كود JavaScript، تعليمات الذكاء الاصطناعي) من سطرها، وتُنسب إلى المكوّن من عناوين `# ====== Region: …`، ويُكشف `escape-special-characters: false`. وتُقرأ منه مخططات التفويض (الصفحة والمكوّن والمنطقة الأم والتطبيق، ويُذكر زر `when-button-pressed` ومخططه دون أن يُعدّ حماية) لسياق APX024؛ وإن فُحص التطبيق نفسه بصيغتيه (`.sql` و`readable/`) لا تتكرر النتائج ولا مواضع الاستدعاء (المطابقة برقم التطبيق، ويُؤخذ لملف YAML من أقرب ملف `f<id>.yaml` فوقه في أي مجلد، وبالمكوّن والقاعدة وسطر الكود المُبلَّغ عنه؛ وإن لم يُعرف رقم التطبيق فلا مطابقة إلا إن كان في الفحص تطبيق `.sql` واحد). |
 | **معالجات ORDS** | `ORDS.DEFINE_HANDLER` / `DEFINE_SERVICE` حيثما وُجدت: في `.sql`، وداخل سجلات Liquibase/SQLcl بصيغة XML (`runOracleScript` و CDATA)، وفي تعريفات REST بصيغة JSON. معالجات PL/SQL تُحلَّل ككود، ومعالجات الاستعلام كـ SQL، ومتغيرات الربط (`:id` و`:body_text`…) مصادر، و`:forward_location` نقطة تحويل. |
 | **دوال داخل SQL الثابت** | الاستعلامات الثابتة في التقارير وقوائم القيم ومعالجات ORDS، وجمل `SELECT/INSERT/UPDATE/DELETE/MERGE` والمؤشرات داخل PL/SQL: متغير الربط آمن لـ SQL، لكن الدالة التي تستقبله تُتتبَّع، فإن بنت به SQL ديناميكيًا يُبلَّغ عنه. |

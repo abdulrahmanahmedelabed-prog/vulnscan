@@ -395,6 +395,8 @@
       "args": [
         0
       ],
+      "receiver_not": "(?i)(repositor(y|ies)|repo|cache|store|dbcontext|dbset)$",
+      "_comment_receiver_not": "GetAsync by bare name: a repository or cache reads by key, it opens no URL",
       "names": [
         "HttpClient.GetAsync",
         "GetAsync",

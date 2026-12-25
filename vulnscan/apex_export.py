@@ -23,7 +23,8 @@ from dataclasses import dataclass
 from .model import Finding
 from .plsql_frontend import tokenize
 
-_DETECT = re.compile(r"wwv_flow_(?:imp|api)(?:_page|_shared)?\s*\.\s*create_", re.I)
+# not a workspace export (its users, credentials …), which is read as plain PL/SQL
+_DETECT = re.compile(r"wwv_(?:flow_(?:imp|api)(?:_page|_shared)?\s*\.\s*create_|imp_workspace\s*\.\s*create_flow\s*\()", re.I)
 _SUBST = re.compile(r"&([A-Z][A-Z0-9_$#]*)(?:!([A-Z]+))?\.")
 BUILTIN_SUBST = {"APP_ID", "APP_PAGE_ID", "APP_SESSION", "APP_ALIAS", "APP_PAGE_ALIAS", "APP_IMAGES", "IMAGE_PREFIX",
                  "WORKSPACE_IMAGES", "THEME_IMAGES", "THEME_DB_IMAGES", "APP_FILES", "WORKSPACE_FILES", "APEX_FILES",
@@ -100,6 +101,8 @@ CONFIG_RULES = {
 for _rid, (_sev, _cwe, _t, _ta, _adv) in CONFIG_RULES.items():
     APEX_RULES.append({"id": _rid, "severity": _sev, "cwe": _cwe, "title": _t, "title_ar": _ta, "advice": _adv})
 _PLAIN_PASSWORD = re.compile(r"\b(\w*pass(?:word|wd)?\w*)\s*=\s*(?:upper|lower|trim)?\s*\(?\s*(?::?p_pass\w*|p_password|:P\d+_PASSWORD|password)\b", re.I)
+# facts about a password, not the password: password_change_period, password_last_changed
+_ABOUT_PASSWORD = re.compile(r"chang|period|expir|_(?:date|days|hint|policy|length|count|attempts?|id|iv|flag|yn)$", re.I)
 _HASHING = re.compile(r"hash|crypto|digest|sha\d|md5|bcrypt|pbkdf|encrypt|apex_util\.get_hash|standard_hash|toolkit", re.I)
 
 
@@ -109,7 +112,8 @@ def password_findings(code: str, rel: str, base_line: int, label: str = "") -> l
     lines = code.split("\n")
     for k, ln in enumerate(lines):
         near = [x for x in lines[max(0, k - 1):k + 2] if not re.match(r"\s*(create\b|function\b|procedure\b|end\b)", x, re.I)]
-        if _PLAIN_PASSWORD.search(ln) and not _HASHING.search(" ".join(near)):
+        m = _PLAIN_PASSWORD.search(ln)
+        if m and not _ABOUT_PASSWORD.search(m.group(1)) and not _HASHING.search(" ".join(near)):
             sev, cwe, t, ta, adv = CONFIG_RULES["APX015"]
             out.append(_finding("APX015", sev, t, ta, rel, base_line + k, ln, adv, cwe, label))
     return out
@@ -136,7 +140,8 @@ _NEXT_CALL = re.compile(r"\bwwv_flow_(?:imp|api)(?:_page|_shared)?\s*\.\s*create
 # 'PLUGIN_<internal name>' (regions, items, columns, processes, dynamic actions, authentication / authorization
 # schemes …) and 'TMPL_<internal name>' (template component plug-ins, APEX 23.2+)
 _PLUGIN_REF = re.compile(r"'(?:PLUGIN|TMPL)_([^'\n]+)'")
-_FLOW_DEF = re.compile(r"\bwwv_flow_(?:imp|api)\s*\.\s*create_flow\s*\(", re.I)
+# since APEX 22 the application itself is created by wwv_imp_workspace, its components by wwv_flow_imp*
+_FLOW_DEF = re.compile(r"\bwwv_(?:flow_(?:imp|api)|imp_workspace)\s*\.\s*create_flow\s*\(", re.I)
 _PAGE_DEF = re.compile(r"\bwwv_flow_(?:imp|api)(?:_page)?\s*\.\s*create_page\s*\(", re.I)
 
 
@@ -177,7 +182,7 @@ def unused_plugin_findings(defs_by_file: dict, refs: set, lines_by_file: dict) -
     for rel, defs in defs_by_file.items():
         lines = lines_by_file.get(rel) or []
         for name, line, label in defs:
-            if name.upper() in refs:
+            if name.upper() in refs or re.match(r"THEME_\d+\$", name, re.I):       # the theme brings its own components
                 continue
             labels.add((rel, label))
             f = _finding("APX023", sev, t, ta, rel, line, lines[line - 1] if 0 < line <= len(lines) else name, adv, cwe, label)
@@ -196,6 +201,7 @@ class _ConfigChecks:
         self.auth: dict = {}             # scheme id raw -> (decoded, label)
         self.pages: dict = {}            # page -> {"public", "role", "prot", "line", "label", "dml": [...], "login"}
         self.app_scheme = False
+        self.auth_ref = ""               # the current authentication scheme the application names (upper case)
         self.login_refs: set = set()     # page ids / aliases the application's login URL points to
 
     def _f(self, rid, line, label, snippet=None):
@@ -239,7 +245,7 @@ class _ConfigChecks:
             alias = (decoded.get("p_alias", (None,))[0] or "").strip().upper()
             self.pages[pg] = {"public": raw("p_page_is_public_y_n") == "Y", "role": bool(raw("p_required_role")),
                               "prot": raw("p_protection_level"), "line": line("p_id") or line("p_name"), "label": label,
-                              "dml": [], "alias": alias,
+                              "dml": [], "alias": alias, "open_items": 0,
                               "login": "LOGIN" in (decoded.get("p_name", (None,))[0] or "").upper() or alias in LOGIN_ALIASES}
             self.pages[pg]["prot_line"] = line("p_protection_level")
         elif fname == "create_page_process":
@@ -257,28 +263,38 @@ class _ConfigChecks:
                 real_dml = "FORM_DML" in ptype or "IG_DML" in ptype or writes
                 self.pages[pg]["dml"].append((line("p_process_name") or line("p_id"), label, real_dml))
         elif fname == "create_page_item":
+            if pg in self.pages and raw("p_protection_level") in ("", "N"):
+                self.pages[pg]["open_items"] += 1            # a value in the page's URL reaches this item
             if raw("p_display_as") in ("NATIVE_HIDDEN", "HIDDEN") and raw("p_attribute_01") == "N":
                 self._f("APX019", line("p_attribute_01"), label)
         elif fname == "create_flow_process":
             if raw("p_process_point") == "ON_DEMAND" and not raw("p_security_scheme"):
                 self._f("APX020", line("p_process_point"), label)
 
+    def current_authentication(self, cur: str) -> bool:
+        """Report the scheme the application uses (its other schemes do not run); False: it is not in this file."""
+        if cur not in self.auth:
+            return False
+        sd, slabel = self.auth[cur]
+        if (sd.get("p_scheme_type", (None, 0, ""))[2] or "").upper() == "NATIVE_DAD":
+            self._f("APX014", sd.get("p_scheme_type", (None, 0))[1], slabel)
+        if (sd.get("p_use_secure_cookie_yn", (None, 0, ""))[2] or "").upper() == "N":
+            self._f("APX013", sd.get("p_use_secure_cookie_yn", (None, 0))[1], slabel)
+            if not sd.get("p_cookie_name", (None, 0, ""))[2]:
+                self.out[-1].severity = "low"        # the setting shows only with Session Sharing: Custom; nobody chose this
+        return True
+
     def finish(self) -> list:
         if self.app:
             decoded, _ = self.app
             cur = (decoded.get("p_authentication_id", (None, 0, ""))[2] or "").strip().upper()
-            scheme = self.auth.get(cur)
-            if scheme:
-                sd, slabel = scheme
-                stype = (sd.get("p_scheme_type", (None, 0, ""))[2] or "").upper()
-                if stype == "NATIVE_DAD":
-                    self._f("APX014", sd.get("p_scheme_type", (None, 0))[1], slabel)
-                if (sd.get("p_use_secure_cookie_yn", (None, 0, ""))[2] or "").upper() == "N":
-                    self._f("APX013", sd.get("p_use_secure_cookie_yn", (None, 0))[1], slabel)
+            self.auth_ref = cur
+            self.current_authentication(cur)
         for pg, info in self.pages.items():
             if str(pg).upper() in self.login_refs or info.get("alias") in self.login_refs and info.get("alias"):
                 info["login"] = True                           # the page the application's login URL opens
-            if info["prot"] == "U" and not info["login"]:
+            # C: checksum, U: no arguments supported, D: no URL access; an unrestricted page (N) has no level in the export
+            if info["prot"] in ("", "N") and not info["login"] and info["open_items"] and str(pg) != "0":
                 self._f("APX018", info.get("prot_line") or info["line"], info["label"])
             real = [d for d in info["dml"] if d[2]]
             if not info["dml"] or (info["login"] and not real):
@@ -297,6 +313,38 @@ LOGIN_ALIASES = {"LOGIN", "LOGIN_DESKTOP", "LOGIN_MOBILE"}
 _LOGIN_CALL = re.compile(r"\b(?:sys\.)?(?:apex_authentication\.(?:login|send_login_username_cookie)|apex_custom_auth\.login|"
                          r"wwv_flow_custom_auth_std\.(?:login|login_page)|wwv_flow_custom_auth\.login|"
                          r"wwv_flow_authentication\.login)\s*\(", re.I)
+
+
+_LOGIN_URL = re.compile(r"\bp_login_url\s*=>\s*'([^'\n]*)'", re.I)
+_FLOW_SCHEME = re.compile(r"\bp_security_scheme\s*=>\s*(?:'([^'\n]*)'|(\w[^\n,]*))", re.I)
+
+
+_SUBST_NAME = re.compile(r"\bp_substitution_string_\d+\s*=>\s*'(\w+)'", re.I)
+
+
+def split_application_facts(text: str) -> dict | None:
+    """What the page files of an export split into files need from its create_application.sql: whether the application
+    has an authorization scheme, and its sign-in page. None: this file does not define the application."""
+    m = _FLOW_DEF.search(text)
+    if not m:
+        return None
+    end = _NEXT_CALL.search(text, m.end())
+    scheme = _FLOW_SCHEME.search(text, m.end(), end.start() if end else len(text))
+    raw = ((scheme.group(1) or scheme.group(2) or "") if scheme else "").strip()
+    refs: set = set()
+    for u in _LOGIN_URL.finditer(text):
+        refs |= _login_page_refs(u.group(1))
+    constants = {n.upper() for n in _SUBST_NAME.findall(text, m.end(), end.start() if end else len(text))}
+    return {"restricted": bool(raw) and raw.upper() not in ("NULL", "MUST_NOT_BE_PUBLIC_USER"), "login_refs": refs,
+            "constants": constants}
+
+
+def settle_binds(code: str, constants) -> str:
+    """Bind variables whose value the application or the script itself fixes (application substitution strings,
+    SQL*Plus variables), written as the built-in :APP_ID, which no visitor sets."""
+    if not constants:
+        return code
+    return re.sub(r"(?<![\w:]):(\w+)\b(?!\s*:)", lambda m: ":APP_ID" if m.group(1).upper() in constants else m.group(0), code)
 
 
 def _login_page_refs(url: str) -> set:
@@ -645,6 +693,60 @@ def _args(toks: list, i: int) -> tuple[dict, int]:
     return params, j
 
 
+# APEX 24.2 names the attributes of a component (`p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+# 'plsql_code', '…', 'language', 'PLSQL')).to_clob`) that earlier versions numbered (p_attribute_01 …)
+_NAMED_ATTR = {"js_code": "p_attribute_01", "plsql_code": "p_attribute_01", "plsql_function_body": "p_attribute_01",
+               "html_expression": "p_attribute_01", "value_protected": "p_attribute_01",
+               "package": "p_attribute_03", "package_method": "p_attribute_04"}
+
+
+def _named_attributes(toks: list) -> dict:
+    """The name / value pairs of p_attributes, decoded like any argument: {"p_attribute_01": (text, line, raw), …}. A
+    name without a numbered predecessor here becomes p_attribute_<name>."""
+    start = next((k for k, t in enumerate(toks) if t.kind == "id" and t.val == "wwv_flow_t_varchar2"), None)
+    if start is None:
+        return {}
+    parts, cur, depth = [], [], 0
+    for t in toks[start + 1:]:
+        if t.kind == "punct" and t.val == "(":
+            depth += 1
+            if depth == 1:
+                continue
+        elif t.kind == "punct" and t.val == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        if t.kind == "punct" and t.val == "," and depth == 1:
+            parts.append(cur)
+            cur = []
+            continue
+        cur.append(t)
+    parts.append(cur)
+    out = {}
+    for key, value in zip(parts[::2], parts[1::2]):
+        name = (_value(key)[0] or "").strip().lower()
+        if re.fullmatch(r"\w+", name):
+            out[_NAMED_ATTR.get(name, "p_" + name if name.startswith("attribute_") else "p_attribute_" + name)] = _value(value)
+    if "p_attribute_03" in out and "p_attribute_04" in out:
+        out.setdefault("p_attribute_01", ("PLSQL_PACKAGE", out["p_attribute_03"][1], "PLSQL_PACKAGE"))
+    return out
+
+
+# what cannot run a script when its escaping is off: the fixed text of a static region, the label of a checkbox, a region
+# that prints no text of its own
+_FIXED_REGION = re.compile(r"(?:STATIC_TEXT\w*|NATIVE_(?:STATIC|HTML|FORM|BREADCRUMB|JET_CHART|LIST|HELP_TEXT))?$")
+
+
+def _escape_matters(fname: str, decoded: dict) -> bool:
+    def raw(p):
+        return (decoded.get(p, (None, 0, ""))[2] or "").strip()
+    if fname == "create_page_plug" and _FIXED_REGION.match(raw("p_plug_source_type")):
+        return any(m.group(1) not in BUILTIN_SUBST for m in _SUBST.finditer(decoded.get("p_plug_source", ("",))[0] or ""))
+    if raw("p_plug_source_type") in ("NATIVE_IR", "NATIVE_IG"):
+        return False                                     # its columns say how each value is written
+    return not (fname == "create_page_item" and raw("p_display_as") in ("NATIVE_SINGLE_CHECKBOX", "NATIVE_YES_NO"))
+
+
 def _strip_comments(code: str) -> str:
     return re.sub(r"--[^\n]*|/\*.*?\*/", " ", code, flags=re.S).strip()
 
@@ -674,6 +776,12 @@ def _classify(fname: str, pname: str, text: str, decoded: dict) -> str | None:
         return "plsql"
     if pname not in CODE_PARAMS and not pname.startswith("p_attribute_"):
         return None
+    if pname.startswith("p_attribute_"):
+        link = re.match(r"\s*(javascript:|f\?p=|https?://)", text, re.I)
+        if link:                                     # a link, whose substitutions are not code unless it runs a script
+            return "js" if link.group(1).lower() == "javascript:" else None
+        if not re.search(r"_\d+$|sql|quer|statement|code|body|expression|html", pname):
+            return None                              # a named setting (APEX 24.2+): `node_label_column`, `tooltip`
     tparams = TYPE_OF.get(pname, []) if not pname.startswith("p_attribute_") else ATTR_TYPES
     typ = " ".join(decoded[p][2] for p in tparams if p in decoded and p != pname)
     if "JAVASCRIPT" in typ or (action == "NATIVE_JAVASCRIPT_CODE" and pname == "p_attribute_01"):
@@ -774,7 +882,7 @@ def extract(text: str, rel: str) -> tuple[list[Block], list[Finding], list[tuple
     return blocks, findings, files
 
 
-def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[tuple[str, str]], dict]:
+def extract_full(text: str, rel: str, app_facts=None) -> tuple[list[Block], list[Finding], list[tuple[str, str]], dict]:
     """extract(), plus what the export says about protection and its Supporting Objects:
     {"app": application id, "app_scheme": raw scheme of the application, "schemes": {scheme key: name},
      "pages": {page: {"public": bool, "scheme": raw}}, "scripts": [(export line, script text, label)]}.
@@ -801,6 +909,9 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
     form_tables: dict = {}           # page -> table of a legacy automatic row processing (DML) process
     form_items: list = []            # (page, item, column, region id raw, line, label)
     checks = _ConfigChecks(rel, lines)
+    if app_facts:                    # an export split into files: the application's own file says these
+        checks.app_scheme = app_facts["restricted"]
+        checks.login_refs = set(app_facts["login_refs"])
     info: dict = {"app": application_id(text), "app_scheme": "", "schemes": {}, "pages": {}, "scripts": []}
     assigns: dict = {}               # PL/SQL variable -> [token lists] (`s := s || '…';` before create_install_script)
     # authorization inherited from the enclosing components (resolved once the whole export is read: a sub-region or
@@ -843,14 +954,17 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
             assigns = {k: v for k, v in assigns.items() if k.startswith("#")}
             i += 1
             continue
-        if not (t.kind == "id" and t.val.startswith("wwv_flow") and i + 3 < n and toks[i + 1].val == "."
+        if not (t.kind == "id" and t.val.startswith(("wwv_flow", "wwv_imp_workspace")) and i + 3 < n and toks[i + 1].val == "."
                 and toks[i + 2].kind == "id" and toks[i + 2].val.startswith("create_") and toks[i + 3].val == "("):
             i += 1
             continue
         fname = toks[i + 2].val
         page_scoped = toks[i].val.endswith("_page") or fname.startswith("create_page")
         params, i = _args(toks, i + 3)
-        decoded = {k: _value(v) for k, v in params.items()}
+        decoded = {k: _value(v) for k, v in params.items() if k != "p_attributes"}
+        if "p_attributes" in params:
+            for k, v in _named_attributes(params["p_attributes"]).items():
+                decoded.setdefault(k, v)
         for p, v in params.items():
             # APEX 4.x: `s := s || '…';` statements build a region source / process code, then `p_plug_source=> s`
             if len(v) == 1 and v[0].kind == "id" and v[0].val in assigns and p not in _SCRIPT_PARAMS:
@@ -934,12 +1048,14 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
         if fname == "create_page_item":
             stype = decoded.get("p_source_type", (None, 0, ""))[2]
             col = decoded.get("p_source", (None,))[0]
-            if col and ("REGION_SOURCE_COLUMN" in stype or "DB_COLUMN" in stype) and re.fullmatch(r"[A-Za-z][\w$#]*", col.strip()):
+            # a Display Only item is never typed in: APEX rejects a submitted value that differs from the one it wrote
+            if col and "DISPLAY_ONLY" not in decoded.get("p_display_as", (None, 0, ""))[2] and \
+                    ("REGION_SOURCE_COLUMN" in stype or "DB_COLUMN" in stype) and re.fullmatch(r"[A-Za-z][\w$#]*", col.strip()):
                 form_items.append((pg, name, col.strip().upper(), decoded.get("p_item_source_plug_id", (None, 0, ""))[2],
                                    decoded.get("p_source", (None, 0))[1], label))
         # disabled output escaping
         for p, (val, ln, rv) in decoded.items():
-            if (p, rv.strip()) in ESCAPE_OFF:
+            if (p, rv.strip()) in ESCAPE_OFF and _escape_matters(fname, decoded):
                 findings.append(_finding("APX004", "medium", "Output escaping disabled", "تهريب المخرجات معطّل (XSS محتمل)",
                                          rel, ln, lines[ln - 1] if 0 < ln <= len(lines) else p,
                                          "أعد تفعيل Escape special characters، أو هرّب القيمة بـ apex_escape.html في الاستعلام.", "CWE-79", label))
@@ -980,6 +1096,7 @@ def extract_full(text: str, rel: str) -> tuple[list[Block], list[Finding], list[
     _inherit_schemes(pending, region_own, region_parent, buttons, da_events)
     blocks.extend(_form_store_blocks(form_items, region_tables, form_tables))
     findings.extend(checks.finish())
+    info["checks"] = checks
     return blocks, findings, files, info
 
 

@@ -21,7 +21,7 @@ from .model import Finding, assign_groups
 from .rules import RULES, SENSITIVE_FILES, Rule, weak_credential_entry
 from . import taint, vql
 from .plsql_frontend import PLSQL_EXTS
-from . import apex_export, cfamily_frontend, stored
+from . import apex_export, apexlang, cfamily_frontend, stored
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "node_modules", ".venv", "venv", "env", "__pycache__",
@@ -303,6 +303,11 @@ ENTROPY_RULE = {"id": "SEC011", "severity": "high", "cwe": "CWE-798",
                 "advice": "تحقّق: إن كان سرًّا حقيقيًا فأبطله وانقله إلى متغير بيئة أو مدير أسرار."}
 
 
+# Long random text every visitor receives or that expires in minutes: the page-speed snippet a content network (Akamai
+# mPulse) adds to a saved page, and the signature of one signed HTTP request (it proves a key, it is not the key).
+_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\balgorithm="rsa-sha256",\s*headers=["]""")
+
+
 def _shannon(s: str) -> float:
     if not s:
         return 0.0
@@ -318,7 +323,13 @@ def _shannon(s: str) -> float:
 _REGEX_LIKE = re.compile(r"\[[^\]\s]*[A-Za-z0-9]-[A-Za-z0-9][^\]\s]*\]|\(\?[a-zA-Z:<=!P]|\\[dwsDWS]")
 
 
+_APEX_ITEM = re.compile(r"^P\d{1,5}_[A-Z][A-Z0-9_$#]*$")            # an APEX page item: P1600_HORIZONTAL
+_NODE_HEADERS = re.compile(r"(?:^|/)include/node/.+\.h$")          # headers shipped with a copy of Node.js (OpenSSL, zlib, V8)
+
+
 def _looks_random(val: str) -> tuple[bool, float]:
+    if _APEX_ITEM.match(val):
+        return False, 0.0
     if _PLACEHOLDER.search(val) or _UUID.match(val) or _is_slug(val) or "${" in val or "{{" in val:
         return False, 0.0
     if _REGEX_LIKE.search(val):
@@ -624,7 +635,7 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
         # generic entropy check only if no explicit secret rule already matched this line
         starts = _BLOB_START.search(line)
         in_blob = bool(starts) or (in_blob and bool(_BLOB_PIECE.match(line)))
-        if not line_hits and entropy_on and not in_key:
+        if not line_hits and entropy_on and not in_key and not _PUBLIC_VALUE.search(line):
             findings.extend(_entropy_findings(rel, lineno, line, prev_ctx, in_blob))
     return findings
 
@@ -1197,7 +1208,7 @@ def frontend_notes(projects) -> list[str]:
 # the incremental cache with --cache. The inter-procedural analysis then runs once, over every file, in this process.
 _DATAFLOW_EXTS = (".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".java", ".kt", ".kts", ".cs", ".go",
                   ".php", ".phtml", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx", ".rs", ".swift", ".rb",
-                  ".rake", ".erb") + PLSQL_EXTS
+                  ".rake", ".erb", ".apx") + PLSQL_EXTS
 _SERVER_TEMPLATE_EXTS = (".html", ".htm", ".jinja", ".jinja2", ".j2", ".tmpl", ".djhtml",
                          ".ejs", ".hbs", ".handlebars", ".mustache", ".pug", ".jade", ".njk", ".nunjucks", ".swig")
 _VENDOR_CHECK_EXTS = (".js", ".cjs", ".mjs", ".css")
@@ -1218,6 +1229,9 @@ def _file_stage(p: pathlib.Path, rel: str, rules: list[Rule], ignore_rules: set[
     config (key/values of a configuration file, else None) · tree (an already parsed module, else None)."""
     suffix, name = p.suffix.lower(), p.name
     rec: dict = {"vendored": False, "findings": [], "src": None, "config": None, "tree": None}
+    if not include_tests and suffix == ".h" and _NODE_HEADERS.search(rel):
+        rec["vendored"] = True
+        return rec
     if not include_tests and suffix in _VENDOR_CHECK_EXTS:
         if raw is not None:
             head_b = raw[:8192]
@@ -1260,7 +1274,7 @@ def _file_stage(p: pathlib.Path, rel: str, rules: list[Rule], ignore_rules: set[
     if suffix in (".yaml", ".yml", ".xml", ".json") and not name.endswith(".min.json") and src is None \
             and len(raw) <= MAX_PLSQL_BYTES:
         t = get_text()               # APEX readable exports, Liquibase/SQLcl changelogs and ORDS definitions carry Oracle code
-        if apex_export.is_oracle_container(t, rel):
+        if apex_export.is_oracle_container(t, rel) or suffix == ".json" and apexlang.is_deployment(rel, t):
             src = t
         elif suffix == ".xml" and cfamily_frontend.is_mybatis_mapper(t):
             src = t                  # MyBatis mapper XML: the `${…}` SQL of the project's Java mapper interfaces

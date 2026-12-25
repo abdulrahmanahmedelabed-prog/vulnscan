@@ -45,7 +45,7 @@ wwv_flow_imp_page.create_page(
  p_id=>10
 ,p_name=>'Salaries'
 ,p_page_is_public_y_n=>'N'
-,p_protection_level=>'U'
+,p_protection_level=>'N'
 );
 wwv_flow_imp_page.create_page_item(
  p_id=>wwv_flow_imp.id(9010)
@@ -87,7 +87,7 @@ wwv_flow_imp_page.create_page(
  p_id=>9999
 ,p_name=>'Login Page'
 ,p_page_is_public_y_n=>'Y'
-,p_protection_level=>'U'
+,p_protection_level=>'N'
 );
 wwv_flow_imp_page.create_page_process(
  p_id=>wwv_flow_imp.id(9991)

@@ -4,29 +4,73 @@
 
 **English** | [العربية](#arabic)
 
-Kashif 1.7.1 was run on 55 Oracle APEX applications that their owners published as source code: 2,714 pages, exports from
-APEX 18.1 to 26.2, between 3 and 336 pages each. Every high or critical finding in them was then read by hand.
+Kashif is measured on Oracle APEX applications that their owners published as source code. Every high or critical finding in
+their APEX and PL/SQL code is read by hand. Three sets are used:
 
-## Results
+| Set | What it is | APEX pages |
+|---|---|---:|
+| Working set | 55 applications, APEX 18.1 to 26.2. Kashif is improved on these, so their numbers flatter it | 2,714 |
+| First unseen set | 10 repositories, scanned after the 1.7.1 code was frozen; used for improvements since then | 533 |
+| Second unseen set | 20 repositories, scanned after the 1.8.0 code was frozen: 10 SQL exports, 10 APEXlang | 1,769 |
 
-| | Kashif 1.7.0 | Kashif 1.7.1 |
+## On applications Kashif had not seen
+
+This is what a new user can expect. On the second unseen set, in the APEX and PL/SQL code:
+**4 of 44 high and critical findings were false (9%)**. On the first unseen set, with 1.7.1, it was 5 of 31 (16%). Both
+samples are small: one application more or less moves these percentages.
+
+Seven of the 20 repositories have a high or critical finding in that code. Among the real ones are access tokens and passwords
+written in the code, queries built from page items, and applications with no
+authentication. Two of the seven come from one author and share a page with 9 of the 44 findings each.
+
+**Outside APEX code the result is much worse.** The same repositories hold scripts and tools in Python, C# and TypeScript. One
+of them is a developer tool in TypeScript with 126 high findings, most of them false in our reading. In the other scripts
+10 of 19 were false. One repository also held a copy of a GitHub runner, whose C headers gave 1,674 false findings. The
+instruction folders that AI assistants install (`.agents/`) were left out and not reviewed.
+
+After the measurement we fixed the causes of the false findings in APEX code, and part of the others, before releasing 1.8.0. We
+did not count again: on these 20 repositories a better number would no longer say anything about new code.
+
+## What Kashif misses
+
+Nobody has a list of every weakness in these applications, so we measure something narrower. `bench/apex_recall.py` takes
+a protection the owners really wrote (a bind variable, an escaping call, `dbms_assert`), removes it, and checks whether Kashif
+reports that place.
+
+| Protection removed | Working set | Second unseen set |
 |---|---:|---:|
-| Applications scanned within ten minutes | 49 of 55 | 55 of 55 |
-| High and critical findings in those 49 | 354 | 193 |
-| Of these, false positives | 168 | 7 |
+| Bind variable replaced by concatenation | 91 of 91 | 10 of 10 |
+| `dbms_assert` removed | 3 of 3 | none found |
+| Escaping of a page item removed | 12 of 14 | 1 of 1 |
+| `apex_escape` replaced by the raw value | 24 of 24 | 1 of 1 |
+| Escaping of a value read from a table removed | 10 of 15 | 0 of 5 |
 
-Kashif 1.7.1 reports nothing high or critical that 1.7.0 did not, and all 161 findings that disappeared were false.
-Over all 55 applications it reports 224 high and critical findings, 9 of them false. The slowest application took 91 seconds
-on four cores, with three scans running at once. Separate .js and .css files were left out in both cases.
+The last row is a real limit. A value from a table is reported only when the scanned code shows a user writing it: scan the
+whole application with its packages, not one page. Some of these cases are also harmless (dates, fixed texts). The measurement says
+nothing about kinds of weakness that no removed protection stands for, such as a missing authorization.
 
-## On applications that were not used to change it
+## On the working set
 
-The fixes were made on the 55 applications above, so their numbers flatter Kashif. To see what a new user can expect, we froze
-the code, drew ten more repositories at random (533 pages; `bench/apex_holdout.tsv`) and read their findings the same way:
-**5 of 31 high and critical findings were false (16%)**. Three were text that looks like a secret, one an address that is a
-constant of the application, and one a password typed by the administrator who runs an install script. They are still there in 1.7.1.
+| | Kashif 1.7.0 | 1.7.1 | 1.8.0 |
+|---|---:|---:|---:|
+| Applications scanned within ten minutes | 49 of 55 | 55 of 55 | 55 of 55 |
+| High and critical findings | not complete | 224 | 224 |
+| Of these, known to be false | | 11 | 6 |
 
-## What changed because of these applications
+**Correction.** For 1.7.1 we published 9 false findings of 224. Reading them again, two more were false: requests to a fixed
+server, reported as if a user chose the server. The right number is 11.
+
+Four of the six that remain are one place reported from four pages: the unsafe branch needs a parameter that no page passes. The slowest
+application took 69 seconds on four cores, with four scans running at once. Separate .js and .css files were left out.
+
+## What changed in 1.8.0
+
+- **APEXlang.** `.apx` files, new in APEX 26.1, are analysed like SQL exports.
+- **Settings of modern exports.** Scanning the same applications in both formats showed that Kashif skipped the application
+  settings of exports made since APEX 22, read one page protection code backwards, and did not read the named attributes of APEX 24.2.
+- **An escaped argument no longer hides the raw one after it** in the same call.
+
+## What changed in 1.7.1
 
 - **Escaping inside a helper.** `return apex_escape.html(p);` now protects the caller too, for HTML only and not for SQL.
 - **Types.** A number, a date, a boolean or a one-character flag carries no attack text.
@@ -41,10 +85,9 @@ Each fix has tests for the safe code and for its unsafe twin, which must still b
 ## What this does not say
 
 - It does not say that Kashif finds every weakness. No scanner does, and we do not know how many real problems in these
-  applications it missed. A simple text search for risky patterns, on part of them, found nothing it had missed.
+  applications it missed.
 - The review was done by the Kashif project, not by an independent party, and only for high and critical findings.
 - Published applications are often demos or small tools. Large in-house applications may look different.
-- APEXlang files (`.apx`, new in APEX 26.1) are searched for secrets only. Export the application as SQL to have it analysed.
 - The list says which code was used, not which application has a finding. We publish totals only.
 
 ## Repeat the measurement
@@ -55,9 +98,12 @@ The repositories, with the exact commit of each, are in `bench/apex_corpus.tsv` 
 python bench/apex_corpus.py ~/apex-corpus
 ```
 
-It downloads the applications, scans them and prints the totals; `--holdout` does the same for the ten others. The counts of false positives come from the manual review.
+It downloads the applications, scans them and prints the totals; `--holdout` and `--holdout-180` do the same for the unseen sets.
+Then `python bench/apex_recall.py ~/apex-corpus` removes the protections. The counts of false positives come from the manual review.
 
 ## The applications
+
+### Working set
 
 | Repository | APEX version | Pages |
 |---|---|---:|
@@ -117,6 +163,31 @@ It downloads the applications, scans them and prints the totals; `--holdout` doe
 | zorantica/dome | 19.2 | 64 |
 | zzedgat2012/aureo | 26.1 | 12 |
 
+### Second unseen set
+
+| Repository | APEX version | Pages |
+|---|---|---:|
+| rcm72/insight-loader | 24.2 | 7 |
+| giovliguori/ClickAdvisor-progetto-Basi-di-dati | 22.2 | 10 |
+| boonebytes/stfc-community-bot | 21.1 | 35 |
+| danmadeira/apex-basico | 21.1 | 19 |
+| varfmx21/habit-flow-app | 24.1 | 27 |
+| ChkBuk/wilmafin | 24.2 | 9 |
+| zlovtnik/uscisApex | 24.2 | 9 |
+| vsmahankali/sample-apex-application | 24.2 | 9 |
+| rallen2010/apex-flowsforAPEX-taskInbox | 20.1 | 15 |
+| xkozs01/apex_workshop_CS_2024 | 24.1, 24.2 | 14 |
+| akashkataria766/Public-Grievance-Redressal-System | 26.1+ | 10 |
+| vichencho/dosruedas | 26.1+ | 155 |
+| pkunzel/apex-pwa-reference | 26.1+ | 16 |
+| devoratecsolutions-design/Apexlang-finansije | 26.1+ | 263 |
+| juanjmerono/sample-cards | 26.1+ | 26 |
+| vichencho/drm_bici | 26.1+ | 131 |
+| apexrest-dev/apexrest | 26.1+ | 803 |
+| bozsikarmand/ai-db-insights | 26.1+ | 33 |
+| ash2osh/APEX_THEME_FACTORY | 26.1+ | 130 |
+| caotrinhthinh/Oracle_apex | 26.1+ | 48 |
+
 ---
 
 <a id="arabic"></a>
@@ -125,29 +196,68 @@ It downloads the applications, scans them and prints the totals; `--holdout` doe
 
 [English](#english) | **العربية**
 
-شغّلنا كاشِف 1.7.1 على 55 تطبيق Oracle APEX نشر أصحابها كودها المصدري: 2,714 صفحة، بتصديرات من APEX 18.1 إلى 26.2،
-وفي كل تطبيق من 3 إلى 336 صفحة. ثم قرأنا يدويًا كل نتيجة عالية أو حرجة فيها.
+نقيس كاشِف على تطبيقات Oracle APEX نشر أصحابها كودها المصدري، ونقرأ يدويًا كل نتيجة عالية أو حرجة في كود APEX وPL/SQL فيها. نستخدم ثلاث مجموعات:
 
-## النتائج
+| المجموعة | ما هي | صفحات APEX |
+|---|---|---:|
+| مجموعة العمل | 55 تطبيقًا، من APEX 18.1 إلى 26.2. نحسّن كاشِف عليها، فأرقامها تجامله | 2,714 |
+| الأولى غير المرئية | 10 مستودعات فُحصت بعد تجميد كود 1.7.1، واستُخدمت للتحسين بعد ذلك | 533 |
+| الثانية غير المرئية | 20 مستودعًا فُحصت بعد تجميد كود 1.8.0: عشرة تصديرات SQL وعشرة APEXlang | 1,769 |
 
-| | كاشِف 1.7.0 | كاشِف 1.7.1 |
+## على تطبيقات لم يرها كاشِف
+
+هذا ما يتوقعه مستخدم جديد. في كود APEX وPL/SQL من المجموعة الثانية: **4 من 44 نتيجة عالية أو حرجة كانت كاذبة (9%)**. وفي
+المجموعة الأولى بإصدار 1.7.1 كانت 5 من 31 (16%). العيّنتان صغيرتان، وتطبيق واحد زيادة أو نقصًا يغيّر النسبة.
+
+في سبعة من المستودعات العشرين نتيجة عالية أو حرجة في ذلك الكود. ومن الصحيحة منها: رموز وصول وكلمات مرور مكتوبة في الكود، واستعلامات
+تُبنى من عناصر الصفحة، وتطبيقات بلا مصادقة. واثنان من السبعة لمؤلف واحد، وفيهما الصفحة نفسها وفي كل منهما 9 من النتائج الـ 44.
+
+**خارج كود APEX النتيجة أسوأ بكثير.** في المستودعات نفسها أدوات وسكربتات بلغات Python وC#‎ وTypeScript. أحدها أداة للمطورين
+بلغة TypeScript فيها 126 نتيجة عالية، معظمها كاذب في قراءتنا. وفي بقية السكربتات 10 من 19 كاذبة. وفي مستودع آخر نسخة من GitHub
+runner أعطت ملفات C فيها 1,674 نتيجة كاذبة. أما مجلدات تعليمات المساعدات الذكية (`.agents/`) فاستُبعدت ولم تُراجَع.
+
+بعد القياس أصلحنا أسباب النتائج الكاذبة في كود APEX وجزءًا من غيرها قبل إصدار 1.8.0. ولم نَعُدّ من جديد، لأن رقمًا أفضل على
+هذه المستودعات لم يعد يدل على ما سيحدث في كود جديد.
+
+## ما يفوت كاشِف
+
+لا أحد يملك قائمة بكل نقاط الضعف في هذه التطبيقات، فنقيس شيئًا أضيق: ينزع `bench/apex_recall.py` حماية كتبها أصحاب التطبيق فعلًا
+(متغير ربط أو تهريب أو `dbms_assert`)، ثم ينظر هل يُبلّغ كاشِف عن الموضع.
+
+| الحماية المنزوعة | مجموعة العمل | الثانية غير المرئية |
 |---|---:|---:|
-| تطبيقات اكتمل فحصها خلال عشر دقائق | 49 من 55 | 55 من 55 |
-| النتائج العالية والحرجة في تلك الـ 49 | 354 | 193 |
-| منها إنذارات كاذبة | 168 | 7 |
+| متغير ربط استُبدل بدمج النص | 91 من 91 | 10 من 10 |
+| حذف `dbms_assert` | 3 من 3 | لم توجد |
+| حذف تهريب عنصر صفحة | 12 من 14 | 1 من 1 |
+| القيمة الخام بدل `apex_escape` | 24 من 24 | 1 من 1 |
+| حذف تهريب قيمة مقروءة من جدول | 10 من 15 | 0 من 5 |
 
-لا يُبلّغ كاشِف 1.7.1 عن أي نتيجة عالية أو حرجة لم يُبلّغ عنها 1.7.0، وكل النتائج التي اختفت (161) كانت كاذبة. وفي التطبيقات
-الـ 55 كلها يُبلّغ عن 224 نتيجة عالية أو حرجة، منها 9 كاذبة. استغرق أبطأ تطبيق 91 ثانية على أربعة أنوية، مع ثلاثة فحوص
-في الوقت نفسه. واستُبعدت ملفات ‎.js و‎.css المنفصلة في الحالتين.
+السطر الأخير قصور حقيقي. لا يُبلَّغ عن قيمة من جدول إلا إذا أظهر الكود المفحوص أن مستخدمًا يكتبها، فافحص التطبيق كاملًا مع
+حزمه لا صفحة واحدة. وبعض هذه الحالات لا خطر فيه أصلًا (تواريخ ونصوص ثابتة). ولا يقول هذا القياس شيئًا عن أنواع لا تمثّلها حماية
+منزوعة، مثل غياب التفويض.
 
-## على تطبيقات لم تُستخدم لتعديله
+## على مجموعة العمل
 
-أُجريت الإصلاحات على التطبيقات الـ 55 نفسها، فأرقامها تجامل كاشِف. ولنعرف ما يتوقعه مستخدم جديد، جمّدنا الكود وسحبنا عشوائيًا
-عشرة مستودعات أخرى (533 صفحة، في `bench/apex_holdout.tsv`) وقرأنا نتائجها بالطريقة نفسها: **5 من 31 نتيجة عالية أو حرجة
-كانت كاذبة (16%)**. ثلاث منها نصوص تشبه الأسرار، وواحدة عنوان ثابت في إعدادات التطبيق، وواحدة كلمة مرور يكتبها المدير الذي
-يشغّل سكربت التثبيت. وما زالت موجودة في 1.7.1.
+| | كاشِف 1.7.0 | 1.7.1 | 1.8.0 |
+|---|---:|---:|---:|
+| تطبيقات اكتمل فحصها خلال عشر دقائق | 49 من 55 | 55 من 55 | 55 من 55 |
+| النتائج العالية والحرجة | غير مكتمل | 224 | 224 |
+| منها ما نعرف أنه كاذب | | 11 | 6 |
 
-## ما الذي تغيّر بسبب هذه التطبيقات
+**تصحيح.** نشرنا مع 1.7.1 أن 9 نتائج من 224 كاذبة. وعند قراءتها من جديد وجدنا اثنتين أخريين كاذبتين: طلبان إلى خادم ثابت
+أُبلغ عنهما كأن المستخدم يختار الخادم. العدد الصحيح 11.
+
+أربع من الست الباقية موضع واحد يُبلَّغ عنه من أربع صفحات، والفرع الخطر فيه يحتاج معاملًا لا تمرره أي صفحة. استغرق أبطأ تطبيق
+69 ثانية على أربعة أنوية مع أربعة فحوص في الوقت نفسه. واستُبعدت ملفات ‎.js و‎.css المنفصلة.
+
+## ما الذي تغيّر في 1.8.0
+
+- **APEXlang.** تُحلَّل ملفات `.apx`، الجديدة في APEX 26.1، كما تُحلَّل تصديرات SQL.
+- **إعدادات التصديرات الحديثة.** أظهر فحص التطبيقات نفسها بالصيغتين أن كاشِف كان يتجاهل إعدادات التطبيق في التصديرات منذ APEX 22،
+  ويقرأ أحد رموز حماية الصفحة معكوسًا، ولا يقرأ الخصائص المسمّاة في APEX 24.2.
+- **القيمة المهرَّبة لم تعد تُخفي القيمة الخام** التي بعدها في الاستدعاء نفسه.
+
+## ما الذي تغيّر في 1.7.1
 
 - **التهريب داخل دالة مساعدة.** صار `return apex_escape.html(p);` يحمي من يستدعي الدالة أيضًا، لـ HTML فقط وليس لـ SQL.
 - **أنواع البيانات.** الرقم والتاريخ والقيمة المنطقية والعلامة المكوّنة من حرف واحد لا تحمل نص هجوم.
@@ -161,11 +271,9 @@ It downloads the applications, scans them and prints the totals; `--holdout` doe
 
 ## ما لا تعنيه هذه الأرقام
 
-- لا تعني أن كاشِف يجد كل نقطة ضعف. لا توجد أداة تفعل ذلك، ولا نعرف كم مشكلة حقيقية فاتته في هذه التطبيقات. بحثنا نصيًا
-  عن الأنماط الخطرة في جزء منها، ولم نجد شيئًا فاته.
+- لا تعني أن كاشِف يجد كل نقطة ضعف. لا توجد أداة تفعل ذلك، ولا نعرف كم مشكلة حقيقية فاتته في هذه التطبيقات.
 - أجرى المراجعة مشروع كاشِف نفسه وليس جهة مستقلة، وللنتائج العالية والحرجة فقط.
 - التطبيقات المنشورة كثيرًا ما تكون تجريبية أو أدوات صغيرة، وقد تختلف عنها تطبيقات المؤسسات الكبيرة.
-- ملفات APEXlang (‏`.apx`، الجديدة في APEX 26.1) يُبحث فيها عن الأسرار فقط. صدّر التطبيق بصيغة SQL ليُحلَّل.
 - القائمة تذكر الكود المستخدم، ولا تذكر أي تطبيق فيه نتيجة. ننشر المجاميع فقط.
 
 ## أعد القياس بنفسك
@@ -176,6 +284,7 @@ It downloads the applications, scans them and prints the totals; `--holdout` doe
 python bench/apex_corpus.py ~/apex-corpus
 ```
 
-يُنزّل الأمر التطبيقات ويفحصها ويطبع المجاميع، ومع `--holdout` يفعل ذلك للمستودعات العشرة الأخرى. أما أعداد الإنذارات الكاذبة فمن المراجعة اليدوية.
+يُنزّل الأمر التطبيقات ويفحصها ويطبع المجاميع، ومع `--holdout` أو `--holdout-180` يفعل ذلك للمجموعتين غير المرئيتين.
+ثم ينزع `python bench/apex_recall.py ~/apex-corpus` الحمايات. أما أعداد الإنذارات الكاذبة فمن المراجعة اليدوية.
 
 قائمة التطبيقات كاملة في [النسخة الإنجليزية](#the-applications).
