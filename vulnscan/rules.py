@@ -111,7 +111,7 @@ RULES: list[Rule] = [
     Rule("SEC006", "high", "Database connection string with password", "سلسلة اتصال بقاعدة بيانات تحوي كلمة مرور",
          _r(r"(?i)\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqp|mssql)://[^:/\s'\"]+:[^@\s'\"]{3,}@"),
          "احذف كلمة المرور من السلسلة واقرأها من متغير بيئة.", "CWE-798",
-         skip=_r(r"(?i)(example|localhost|127\.0\.0\.1|\$\{|\{\{|<pass|password@|changeme)")),
+         skip=_r(r"(?i)(example|localhost|127\.0\.0\.1|:\{[\w.]+\}@|\$\{|\{\{|<pass|password@|changeme)")),
     Rule("SEC007", "critical", "Cloud / service provider token", "رمز مزوّد خدمة سحابية",
          _r(r"(?<![A-Za-z0-9_\-])(SG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}"           # SendGrid
             r"|SK[0-9a-fA-F]{32}"                                          # Twilio API key SID
@@ -142,7 +142,7 @@ RULES: list[Rule] = [
          _r(r"(?<![\w.])(eval|exec)\s*\(\s*[^)'\"\s]"), "لا تنفّذ نصوصًا ديناميكية؛ استخدم ast.literal_eval أو منطقًا صريحًا.",
          "CWE-95", PY),
     Rule("EXE002", "high", "eval() / new Function()", "استخدام eval أو new Function",
-         _r(r"(?<![\w.])(eval\s*\((?!\s*\))|new\s+Function\s*\()"), "تجنّب eval؛ استخدم JSON.parse أو منطقًا صريحًا.",
+         _r(r"(?<![\w.])(eval\s*\((?!\s*\))|new\s+Function\s*\((?!\s*\)))"), "تجنّب eval؛ استخدم JSON.parse أو منطقًا صريحًا.",
          "CWE-95", WEB),
     Rule("EXE003", "critical", "eval()/system()/shell_exec()", "تنفيذ أوامر أو كود من PHP",
          _r(r"(?<![\w$])(eval|system|shell_exec|passthru|popen|proc_open)\s*\("),
@@ -175,7 +175,7 @@ RULES: list[Rule] = [
          "استخدم الاستعلامات المُعَلَّمة (parameterized queries) بدل تركيب النص.", "CWE-89", PY),
     Rule("INJ002", "high", "SQL string concatenated with variables", "SQL مُركّب بمتغيرات",
          # an ALL_CAPS constant (`"SELECT * FROM " + USER_TB_NAME + " WHERE id = $id"`) is not a variable
-         _r(r"""['"`]\s*(?i:select|insert|update|delete)\s[^'"`]*['"`](\s*\+\s*(?:[A-Z][A-Z0-9_]+\b(?!\s*[.(\[])|['"`][^'"`]*['"`]))*"""
+         _r(r"""['"`]\s*(?i:select|insert|update|delete)\s(?!\s*failed|\s*error)[^'"`]*['"`](\s*\+\s*(?:[A-Z][A-Z0-9_]+\b(?!\s*[.(\[])|['"`][^'"`]*['"`]))*"""
             r"""\s*\+\s*(?![A-Z][A-Z0-9_]+\b(?!\s*[.(\[]))[a-zA-Z_$]"""),
          "استخدم استعلامات مُعَلَّمة أو ORM.", "CWE-89", JS | JVM | PHP | CS | GO | RUBY),
     Rule("INJ003", "high", "Raw request data inside SQL", "بيانات الطلب داخل SQL مباشرة",
@@ -211,7 +211,7 @@ RULES: list[Rule] = [
          _r(r"\b(pickle|cPickle|marshal|shelve|dill)\.(load|loads|open)\s*\((?!\s*(pickle|cPickle|marshal|dill|cloudpickle)\.dumps\s*\()"),
          "لا تفك تسلسل بيانات غير موثوقة؛ استخدم JSON.", "CWE-502", PY),
     Rule("DES002", "high", "yaml.load without SafeLoader", "yaml.load بدون SafeLoader",
-         _r(r"yaml\.load\s*\((?![^)]*(SafeLoader|safe_load|Loader\s*=\s*yaml\.(Safe|Base)Loader))"),
+         _r(r"(?<![.\w])yaml\.load\s*\((?![^)]*(SafeLoader|safe_load|Loader\s*=\s*yaml\.(Safe|Base)Loader))"),
          "استخدم yaml.safe_load.", "CWE-502", PY),
     Rule("DES003", "high", "Java ObjectInputStream.readObject", "ObjectInputStream.readObject",
          _r(r"\bnew\s+ObjectInputStream\s*\(|\.readObject\s*\(\s*\)"), "تجنب تسلسل Java للبيانات غير الموثوقة أو استخدم ObjectInputFilter.",

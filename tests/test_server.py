@@ -105,7 +105,7 @@ def test_upload_archive_and_loose_files(server, tmp_path):
     body, ctype = _multipart([("x/app.js", b"el.innerHTML = user;\n"), ("../../etc/passwd", b"nope")])
     status, resp = call(server, "/api/upload", "POST", body, {"Content-Type": ctype}, raw=True)
     scan = wait_done(server, json.loads(resp)["id"])
-    assert scan["status"] == "done" and scan["summary"]["high"] == 1
+    assert scan["status"] == "done" and scan["summary"]["medium"] == 1
     assert scan["findings"][0]["file"] == "x/app.js"
 
 

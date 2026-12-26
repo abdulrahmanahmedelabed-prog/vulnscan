@@ -73,6 +73,8 @@ from a **local web UI** in English and Arabic.
   report findings that 1.7 missed.
 - **Tested on applications it had not seen**, and measured for what it misses, not only for false alarms:
   [docs/apex-tested.md](docs/apex-tested.md).
+- **1.8.1: fewer false alarms outside APEX** — in 20 public TypeScript, JavaScript, Python and C# projects not used for tuning,
+  high and critical findings went from 163 to 83. What is left is not all real: outside APEX and PL/SQL, expect to review.
 - **Before that, in 1.7:**
 - **Signed PDF compliance report (Pro)** — with a Pro or Team license and the Kashif Pro package,
   `--audit-report audit.pdf` writes the auditor report as a PDF in English or Arabic, signed with an Ed25519 key kept on
@@ -273,7 +275,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.0`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.1`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -657,6 +659,8 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 - **إعدادات التصديرات الحديثة:** كان البرنامج يتجاهل إعدادات التطبيق في التصديرات منذ APEX 22، ويقرأ أحد رموز حماية الصفحة
   معكوسًا، ولا يقرأ الخصائص المسمّاة في APEX 24.2. أُصلحت الثلاث، فقد يُظهر الفحص الجديد نتائج فاتت 1.7.
 - **اختبار على تطبيقات لم يرها،** مع قياس ما يفوته لا الإنذارات الكاذبة وحدها: [docs/apex-tested.md](docs/apex-tested.md).
+- **1.8.1: إنذارات كاذبة أقل خارج APEX:** في 20 مشروعًا عامًا (TypeScript وJavaScript وPython وC#‎) لم تُستخدم في الضبط، انخفضت النتائج
+  العالية والحرجة من 163 إلى 83. ما بقي ليس كله صحيحًا: خارج APEX وPL/SQL توقّع أن تراجع النتائج.
 - **وقبل ذلك في 1.7:**
 - **تقرير امتثال PDF موقَّع (Pro):** مع ترخيص Pro أو Team وحزمة Kashif Pro يكتب `--audit-report audit.pdf` تقرير المدقق
   ملف PDF بالعربية أو الإنجليزية، موقَّعًا بمفتاح Ed25519 محفوظ على جهازك. التفاصيل في قسم «تقرير امتثال PDF موقَّع».

@@ -51,17 +51,29 @@ nothing about kinds of weakness that no removed protection stands for, such as a
 
 ## On the working set
 
-| | Kashif 1.7.0 | 1.7.1 | 1.8.0 |
-|---|---:|---:|---:|
-| Applications scanned within ten minutes | 49 of 55 | 55 of 55 | 55 of 55 |
-| High and critical findings | not complete | 224 | 224 |
-| Of these, known to be false | | 11 | 6 |
+| | Kashif 1.7.0 | 1.7.1 | 1.8.0 | 1.8.1 |
+|---|---:|---:|---:|---:|
+| Applications scanned within ten minutes | 49 of 55 | 55 of 55 | 55 of 55 | 55 of 55 |
+| High and critical findings | not complete | 224 | 224 | 221 |
+| Of these, known to be false | | 11 | 6 | 6 |
+
+Scanning again with the released 1.8.0, next to 1.8.1, gave 223, not 224. The only difference between the two is two duplicate
+alerts that 1.8.1 no longer reports.
 
 **Correction.** For 1.7.1 we published 9 false findings of 224. Reading them again, two more were false: requests to a fixed
 server, reported as if a user chose the server. The right number is 11.
 
 Four of the six that remain are one place reported from four pages: the unsafe branch needs a parameter that no page passes. The slowest
 application took 69 seconds on four cores, with four scans running at once. Separate .js and .css files were left out.
+
+## 1.8.1: outside APEX, and the values we do not report
+
+**Other languages.** We tuned the rules on 77 public projects, then scanned 20 that had not been used. High and critical findings
+went from 163 with 1.8.0 to 83. About two thirds of the 83 come from one project, and many of the rest are still false. We read those 83
+and then fixed two more causes, so a new number needs new projects.
+
+**Values read from a table.** Of 20 places where we removed the escaping, 10 are not reported. We read all ten: formatted dates,
+counts, job names, and values that administrators maintain. We found no place where a visitor writes them, so the rule stays as it is.
 
 ## What changed in 1.8.0
 
@@ -238,17 +250,29 @@ runner أعطت ملفات C فيها 1,674 نتيجة كاذبة. أما مجل
 
 ## على مجموعة العمل
 
-| | كاشِف 1.7.0 | 1.7.1 | 1.8.0 |
-|---|---:|---:|---:|
-| تطبيقات اكتمل فحصها خلال عشر دقائق | 49 من 55 | 55 من 55 | 55 من 55 |
-| النتائج العالية والحرجة | غير مكتمل | 224 | 224 |
-| منها ما نعرف أنه كاذب | | 11 | 6 |
+| | كاشِف 1.7.0 | 1.7.1 | 1.8.0 | 1.8.1 |
+|---|---:|---:|---:|---:|
+| تطبيقات اكتمل فحصها خلال عشر دقائق | 49 من 55 | 55 من 55 | 55 من 55 | 55 من 55 |
+| النتائج العالية والحرجة | غير مكتمل | 224 | 224 | 221 |
+| منها ما نعرف أنه كاذب | | 11 | 6 | 6 |
+
+عند إعادة الفحص بنسخة 1.8.0 المنشورة إلى جانب 1.8.1 كان العدد 223 لا 224. والفرق الوحيد بين النسختين تنبيهان مكرران لم يعد 1.8.1
+يُبلّغ عنهما.
 
 **تصحيح.** نشرنا مع 1.7.1 أن 9 نتائج من 224 كاذبة. وعند قراءتها من جديد وجدنا اثنتين أخريين كاذبتين: طلبان إلى خادم ثابت
 أُبلغ عنهما كأن المستخدم يختار الخادم. العدد الصحيح 11.
 
 أربع من الست الباقية موضع واحد يُبلَّغ عنه من أربع صفحات، والفرع الخطر فيه يحتاج معاملًا لا تمرره أي صفحة. استغرق أبطأ تطبيق
 69 ثانية على أربعة أنوية مع أربعة فحوص في الوقت نفسه. واستُبعدت ملفات ‎.js و‎.css المنفصلة.
+
+## 1.8.1: خارج APEX، والقيم التي لا نُبلّغ عنها
+
+**اللغات الأخرى.** ضبطنا القواعد على 77 مشروعًا عامًا، ثم فحصنا 20 مشروعًا لم تُستخدم. انخفضت النتائج العالية والحرجة من 163 في 1.8.0
+إلى 83. نحو ثلثيها من مشروع واحد، وكثير من الباقي ما زال كاذبًا. قرأنا هذه الـ 83 ثم أصلحنا سببين آخرين، فأي رقم جديد يحتاج
+مشاريع جديدة.
+
+**القيم المقروءة من جدول.** من 20 موضعًا نزعنا منها التهريب، لا يُبلَّغ عن 10. قرأنا العشرة كلها: تواريخ منسّقة، وأعداد، وأسماء
+مهام، وقيم يديرها المسؤولون. لم نجد موضعًا يكتبها فيه زائر، فبقيت القاعدة كما هي.
 
 ## ما الذي تغيّر في 1.8.0
 

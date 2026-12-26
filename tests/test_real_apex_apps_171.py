@@ -194,7 +194,7 @@ def test_environment_files(tmp_path, name, text, sev):
 
 
 @pytest.mark.parametrize("line,found", [
-    ("os.system('cls' if os.name == 'nt' else 'clear')", False), ("os.system('clear')", True),
+    ("os.system('cls' if os.name == 'nt' else 'clear')", False), ("os.system('clear')", False),
     ("os.system('cls' if os.name == 'nt' else cmd)", True), ("os.system('rm ' + p)", True), ("os.system(cmd)", True),
     ("os.system(f'ls {p}')", True),
 ])

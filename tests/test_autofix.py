@@ -127,7 +127,7 @@ PY_CASES = [
         def fetch(url):
             return requests.get(url, timeout=5, verify=False)
         """, "requests.get(url, timeout=5)"),
-    ("verify_vql", "vql/tls-verify-disabled", """
+    ("verify_httpx", "CRY002", """
         import httpx
         def fetch(url):
             return httpx.get(url, verify=False)
