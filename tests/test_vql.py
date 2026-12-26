@@ -54,7 +54,8 @@ def test_builtin_queries_end_to_end(tmp_path: pathlib.Path):
         "def safe_view():\n"
         "    return 'x'\n"
     )
-    findings, _ = scan_path(tmp_path)
+    assert not any(f.rule_id == "vql/tls-verify-disabled" for f in scan_path(tmp_path)[0])     # once, as CRY002
+    findings, _ = scan_path(tmp_path, ignore_rules={"CRY002"})
     vq = {(f.rule_id, f.line) for f in findings if f.source == "vql"}
     assert ("vql/tls-verify-disabled", 2) in vq and ("vql/tls-verify-disabled", 3) not in vq
     assert ("vql/yaml-load-without-loader", 4) in vq and ("vql/yaml-load-without-loader", 5) not in vq

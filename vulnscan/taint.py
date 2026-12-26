@@ -992,10 +992,70 @@ def _unsafe_for(o, si) -> bool:
     return not si or (si[5] not in sf and si[0] not in sf and (len(si) <= 10 or si[10] not in sf))
 
 
+_SQLA_ROOTS = frozenset({"insert", "update", "delete", "select", "pg_insert", "sqlite_insert", "mysql_insert", "exists"})
+_SQLA_STEPS = frozenset({
+    "values", "where", "filter", "filter_by", "returning", "on_conflict_do_update", "on_conflict_do_nothing", "limit",
+    "offset", "order_by", "group_by", "having", "join", "outerjoin", "select_from", "options", "distinct", "with_for_update",
+    "on_duplicate_key_update", "scalar_subquery", "subquery", "alias", "correlate", "union", "union_all", "execution_options"})
+_SQLA_RAW = frozenset({"text", "literal_column", "column", "table", "op", "bool_op", "prefix_with", "suffix_with", "with_hint"})
+
+
+def _sqlalchemy_expression(node, fn, seen: tuple = ()) -> bool:
+    """A statement built with SQLAlchemy's own functions (`insert(t).values(…)`, `t.update().where(…)`), with no raw
+    SQL text inside. A name counts when everything assigned to it in the function is such a statement."""
+    if isinstance(node, ast.Name):
+        if node.id in seen:
+            return True                      # q = q.where(…)
+        vals = [n.value for n in ast.walk(fn) if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == node.id for t in n.targets)] if fn is not None else []
+        return bool(vals) and all(_sqlalchemy_expression(v, fn, seen + (node.id,)) for v in vals)
+    if not isinstance(node, ast.Call):
+        return False
+    if any(isinstance(n, ast.Call) and _dotted(n.func).split(".")[-1] in _SQLA_RAW for n in ast.walk(node)) \
+            or any(_built_string(a) for a in _positional_parts(node)):
+        return False
+    cur = node
+    while isinstance(cur, ast.Call):
+        name = cur.func.attr if isinstance(cur.func, ast.Attribute) else cur.func.id if isinstance(cur.func, ast.Name) else ""
+        if name in _SQLA_ROOTS and not any(isinstance(a, ast.Constant) or _built_string(a) for a in cur.args):
+            return True
+        if name not in _SQLA_STEPS or not isinstance(cur.func, ast.Attribute):
+            return False
+        cur = cur.func.value
+    return isinstance(cur, ast.Name) and _sqlalchemy_expression(cur, fn, seen)
+
+
+def _built_string(a) -> bool:
+    """`f"id={x}"`, `"id=" + x`, `"id=%s" % x`: text put together, not a column expression."""
+    return isinstance(a, ast.JoinedStr) or (isinstance(a, ast.BinOp) and any(
+        isinstance(n, ast.JoinedStr) or (isinstance(n, ast.Constant) and isinstance(n.value, str)) for n in (a.left, a.right)))
+
+
+def _names_program(lang, arg, call) -> bool:
+    """Is `arg` the program of a call that starts it without a shell: `run([exe, "-v"])`, `spawn(exe, args)`?"""
+    if not isinstance(call, ast.Call) or any(k.arg == "shell" for k in call.keywords) or any(
+            isinstance(n, ast.Constant) and n.value == "shell" for a in call.args for n in ast.walk(a)):
+        return False
+    if lang == "python":
+        return isinstance(arg, ast.List) and bool(arg.elts) and not isinstance(arg.elts[0], (ast.Constant, ast.Starred))
+    return lang == "javascript" and bool(call.args) and arg is call.args[0] \
+        and _dotted(call.func).split(".")[-1] in ("spawn", "spawnSync", "execFile", "execFileSync")
+
+
+def _positional_parts(node):
+    """The direct arguments of the calls of a method chain, except values()."""
+    while isinstance(node, ast.Call):
+        if not (isinstance(node.func, ast.Attribute) and node.func.attr == "values"):
+            yield from node.args
+        node = node.func.value if isinstance(node.func, ast.Attribute) else None
+
+
 _PATH_CWES = frozenset({"CWE-22", "CWE-23", "CWE-36", "CWE-73"})
 # What the operator's own input (command line, environment, console) may legitimately choose: which file to open
 # and which URL to fetch are the program's function, not an attack on it.
-_LOCAL_SAFE_CWES = _PATH_CWES | {"CWE-918", "CWE-79", "CWE-80", "CWE-601", "CWE-117", "CWE-93", "CWE-113", "CWE-470"}
+# So are which plug-in it imports and which model file it loads.
+_LOCAL_SAFE_CWES = _PATH_CWES | {"CWE-918", "CWE-79", "CWE-80", "CWE-601", "CWE-117", "CWE-93", "CWE-113", "CWE-470", "CWE-502",
+                                 "DF012"}
 # (the operator cannot attack their own terminal, log or browser redirect: remote-only classes, as CodeQL's
 # default threat model; injection into a shell, SQL or code from local input stays reported)
 # Local sources (the operator's own command line, environment, console): naming a file is the program's
@@ -1004,6 +1064,7 @@ _LOCAL_SOURCE_NAMES = frozenset({
     "sys.argv", "os.environ", "os.getenv", "os.environ.get", "getenv", "input", "raw_input", "sys.stdin.read",
     "sys.stdin.readline", "getpass.getpass", "click.prompt", "argparse.ArgumentParser.parse_args",
     "process.argv", "process.env", "System.getenv", "System.getProperty", "os.Args", "Environment.GetCommandLineArgs",
+    "std.env.args", "env.args", "std.env.var", "env.var", "std.env.var_os", "env.var_os", "os.Getenv",
     "Environment.GetEnvironmentVariable", "CommandLine.arguments", "ProcessInfo.processInfo.arguments",
     "ProcessInfo.processInfo.environment", "ARGV", "ENV", "STDIN", "$argv", "argv", "environ", "std.cin", "cin"})
 # PHP: what a shell command printed (shell_exec / backticks, system's and exec's last line, exec's lines): local
@@ -1781,6 +1842,27 @@ class Project:
             cache[mod] = hit
         return hit
 
+    _TYPED_REQUEST = re.compile(r"^UriInfo$|(?:^I?|Http|Servlet|Server|Web|Action|Page|Hub|Portlet|Routing|Container|Function|Multipart|Handler)"
+                                r"(?:Http|Servlet|Web|Server|Portlet|Container|Multipart|Listener|Action)*"
+                                r"(?:Request|Context|Exchange|Call|RequestMessage|RequestData|RequestWrapper|RequestContext"
+                                r"|RequestEvent|RequestBase|ContextBase|CallerContext|HandlerContext|ExecutingContext|ExecutedContext|MessageContext)$")
+    _MESSAGE_HANDLERS = frozenset({"Handle", "HandleAsync", "Consume", "handle", "handleRequest"})
+
+    def _typed_request_param(self, fn, p) -> bool:
+        """C# and Java: a parameter named `request` / `context` of a declared type is an inbound web request only when
+        the type is one (HttpRequest, HttpServletRequest, RoutingContext); `GetUri(DetailsRequest request)` of an API
+        client is a message the program built. A message handler and a gRPC method do receive the caller's message."""
+        names = [n.id if isinstance(n, ast.Name) else n.attr for n in ast.walk(p.annotation)
+                 if isinstance(n, (ast.Name, ast.Attribute))] or [_annotation_name(p.annotation) or ""]
+        if p.arg == "args":                    # the command line of the program, not the arguments of an event
+            return fn.name in ("Main", "main", "<Main>$")
+        if any(self._TYPED_REQUEST.search(n.split(".")[-1]) for n in names):
+            # an outgoing message of an HTTP client: SendAsync(HttpRequestMessage request, …) in a DelegatingHandler
+            return not (fn.name in ("Send", "SendAsync") and any(n.endswith("HttpRequestMessage") for n in names))
+        return fn.name in self._MESSAGE_HANDLERS or any(
+            (_annotation_name(a.annotation) or "").endswith(("ServerCallContext", "StreamObserver"))
+            for a in fn.args.args if a.annotation is not None)
+
     def _gated_language(self) -> bool:
         return self.m.get("language") in ("python", "javascript")
 
@@ -1806,7 +1888,7 @@ class Project:
             # `req` is a view's request in a module that imports a web framework, or in a handler shape (falcon
             # `on_get(self, req, resp)`); in setup.py `def _pip_requirement(req)` it is a requirement line
             names = {x.arg for x in fn.args.posonlyargs + fn.args.args}
-            return self._web_module(mod) or bool(names & {"resp", "res", "response"}) \
+            return self._web_module(mod) or bool(names & {"resp", "response"}) \
                 or getattr(fn, "name", "").startswith("on_")
         if self.m.get("language") != "javascript" or self._web_module(mod):
             return True        # Python: an unannotated `request` parameter is a view's request by convention
@@ -1844,6 +1926,9 @@ class Project:
                         # `self.path` / `self.headers` are request data only in a request-handler class
                         if not self._handler_class(getattr(self, "_cur_cls", None)):
                             continue
+                    elif root == "self" and self.m.get("language") in ("rust", "csharp", "java", "kotlin", "swift") \
+                            and "self" not in roots:
+                        continue                    # `self.url("/healthz")`: a member of the object, not of a request
                     elif self._gated_language() and (root in self.m["request_params"] or root == "context"):
                         tgt = (self.files.get(mod) or {}).get("aliases", {}).get(root)
                         if tgt and tgt[0] == "from" and (tgt[1] or "").split(".")[0] in self._PY_WEB + self._JS_WEB:
@@ -1887,11 +1972,14 @@ class Project:
         canon = self._canon(mod, cur.func if isinstance(cur, ast.Call) else cur) if isinstance(cur, (ast.Name, ast.Attribute, ast.Call)) else ""
         if canon in _LOCAL_SOURCE_NAMES or (canon in _PHP_SHELL_OUTPUT and self.m.get("language") == "php"):
             return True
-        if canon.endswith((".parse_args", ".parse_known_args")) and isinstance(cur, ast.Call):
+        if ("." + canon).endswith((".parse_args", ".parse_known_args")) and isinstance(cur, ast.Call):
             # argparse only: Flask-RESTful reqparse.RequestParser().parse_args() reads the HTTP request
             aliases = (self.files.get(mod) or {}).get("aliases", {})
             mods = {str(v) for v in aliases.values()}
-            return any("argparse" in m for m in mods) and not any("reqparse" in m or "flask_restful" in m for m in mods)
+            if any("reqparse" in m or "flask_restful" in m for m in mods):
+                return False
+            # optparse, or a parser the project wraps in a module of its own (`cli.parse_args()`) outside a web module
+            return any("argparse" in m or "optparse" in m for m in mods) or not self._web_module(mod)
         return False
 
     def _is_sanitizer(self, canon: str) -> bool:
@@ -2824,6 +2912,8 @@ class Project:
             trail = (_step((self.files.get(mod) or {}).get("path", ""), node.lineno, f"include {inc}"),) if inc else ()
             if self._is_local_source(mod, node):
                 return ("source", src, trail, _LOCAL_SAFE_CWES)
+            if src.endswith("— HTTP response"):
+                return ("source", src, trail, frozenset({"CWE-918"}))   # following a link of a page the program fetched
             return ("source", src, trail)
         if isinstance(node, ast.Name):
             return env.tainted.get(node.id)
@@ -3410,6 +3500,18 @@ class Project:
             return False                     # the parser was configured without DTDs / external entities
         if si[5] == "CWE-611" and self.m.get("language") == "python" and not self._xml_entities_on(fn):
             return False                     # Python parsers resolve no external entity unless told to
+        if si[0] == "DF004" and self.m.get("language") == "python" and _sqlalchemy_expression(arg, fn):
+            return False                     # users.update().where(…).values(name=x): every value is a bound parameter
+        if si[0] == "DF003" and env is not None and _names_program(self.m.get("language"), arg, call):
+            prog = arg.elts[0] if isinstance(arg, ast.List) else arg
+            o = self._taint(mod, cls, prog, env)
+            if o and _LOCAL_SAFE_CWES <= _safe_for(o) and not (isinstance(arg, ast.List) and any(
+                    (r := self._taint(mod, cls, e, env)) and not _LOCAL_SAFE_CWES <= _safe_for(r) for e in arg.elts[1:])):
+                return False                 # spawn(process.env.CHROME_PATH, […]): the operator says which program to start
+        if si[5] in _PATH_CWES and self.m.get("language") == "csharp" and isinstance(call, ast.Call) \
+                and _dotted(call.func).split(".")[-1] in ("StreamReader", "StreamWriter") \
+                and _receiver_text(arg.func if isinstance(arg, ast.Call) else arg).lower().endswith(("stream", ".body")):
+            return False                     # new StreamReader(request.GetRequestStream()) reads a stream, not a path
         if env is not None and getattr(env, "facts", None) and _guard_facts_protect(si, arg, env.facts):
             return False                     # a guard on the path to this sink proved the value harmless for it
         if env is not None and mod is not None and self.m.get("language") == "php" and _php.pieces(arg) is None:
@@ -3715,6 +3817,11 @@ class Project:
                     is_req = _plugin_value_param(fn)
                 if is_req and gated:
                     is_req = p.arg in entry_params or self._webreq_param(mod, cls, fn, p)
+                elif is_req and self.m.get("language") == "rust":
+                    is_req = p.arg in entry_params or not (getattr(p, "vulnscan_not_web", False)
+                                                           or getattr(p.annotation, "vulnscan_borrowed", False))
+                elif is_req and p.annotation is not None and self.m.get("language") in ("csharp", "java"):
+                    is_req = p.arg in entry_params or self._typed_request_param(fn, p)
                 if is_req:
                     env.webreq.add(p.arg)
                 if is_req and self.m.get("language") == "javascript":
