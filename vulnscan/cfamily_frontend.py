@@ -1437,6 +1437,8 @@ class Parser:
                 simple = re.split(r"[.:]", tname.strip("*&"))[-1]
                 if re.match(r"[A-Za-z_]\w*$", simple or ""):
                     ann[name] = _name(simple, self.t.line)
+                    if self.lang == "rust" and self.toks[start].val in ("&", "&&", "impl"):
+                        ann[name].vulnscan_borrowed = True   # `path: &Path`, `impl AsRef<Path>`: lent by a caller
                     pat = _strict_pattern(pdecs)
                     if pat:
                         ann[name].vulnscan_pattern = pat     # Bean Validation @Pattern(regexp = "^[a-z]+$")
@@ -3855,6 +3857,10 @@ def apply_mybatis_xml(mod, modname: str, mappers: dict, package: str | None = No
     return n
 
 
+_RUST_WEB = re.compile(r"\b(?:actix_web|actix_multipart|axum|warp|rocket|poem|tide|salvo|hyper|ntex|gotham|lambda_http|lambda_runtime|"
+                       r"HttpRequest|HttpResponse|web::(?:Path|Query|Json|Form|Bytes))\b")
+
+
 def parse_cfamily_ex(text: str, rel: str, lang: str):
     """Parse and return (module, diagnostics). diagnostics = {"language", "statements", "skipped", "lines": [(line, reason)...]}."""
     diag = {"language": lang, "statements": 0, "skipped": 0, "lines": []}
@@ -3882,6 +3888,10 @@ def parse_cfamily_ex(text: str, rel: str, lang: str):
                     cls.body = [_mk(ast.Pass, 1)]
         if lang in ("java", "kotlin") and ("${" in text or "Provider" in text):
             _mybatis_annotated(mod)
+        if lang == "rust" and not _RUST_WEB.search(text):
+            for n in ast.walk(mod):
+                if isinstance(n, ast.arg):
+                    n.vulnscan_not_web = True            # no web framework in this file: `path`, `args`, `body` are plain names
         if lang == "php":
             _php_semantics.annotate_echoes(mod, text)    # where in the page each top-level echo writes
         diag["statements"] = p.n_statements

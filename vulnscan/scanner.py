@@ -34,7 +34,7 @@ SKIP_FILE_GLOBS = (
     "pnpm-lock.yaml", "*.svg", "*.ttf", "*.otf", "*.woff*", "*.png", "*.jpg",
     "*.jpeg", "*.gif", "*.ico", "*.pdf", "*.mp3", "*.wav", "*.mp4", "*.zip",
     "*.gz", "*.bin", "*.so", "*.dylib", "*.dll", "*.class", "*.jar", "*.pyc",
-    "*.wasm", "*.dex", "*.vql", "go.sum",
+    "*.wasm", "*.dex", "*.ai", "*.vql", "go.sum",
 )
 ARCHIVE_EXTS = (".zip", ".jar", ".war", ".ear", ".apk", ".aar", ".whl", ".ipa", ".nupkg",
                 ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz")
@@ -101,10 +101,12 @@ def iter_files(root: pathlib.Path, excludes: list[str]):
 _TEST_DIRS = frozenset({"test", "tests", "testing", "__tests__", "__test__", "spec", "specs", "e2e", "cypress",
                         "fixtures", "__fixtures__", "testdata", "test_data", "test-data", "__mocks__", "testsuite",
                         "integration-tests", "integration_tests", "unittests", "unit_tests", "functional_tests"})
+_DOTNET_TESTS = frozenset({"test", "tests", "testing", "unittest", "unittests", "integrationtests", "functionaltests", "specs",
+                           "acceptancetests", "end2end", "e2e", "testkit", "testdata"})
 _DOC_DIRS = frozenset({"doc", "docs", "docs_src", "documentation", "_docs", "site-docs"})
 _EXAMPLE_DIRS = frozenset({"example", "examples", "sample", "samples", "demo", "demos", "tutorial", "tutorials",
                            "benchmarks", "sandbox"})
-_TEST_FILE = re.compile(r"(?:^test_.*\.py|.*_test\.(?:py|go|rb|exs?)|^conftest\.py|.*\.(?:test|spec|e2e)\.[cm]?[jt]sx?"
+_TEST_FILE = re.compile(r"(?:^test_.*\.py|.*_test\.(?:py|go|rb|exs?)|^conftest\.py|.*\.(?:test|spec|e2e|mocks?)\.[cm]?[jt]sx?"
                         r"|.*(?:Test|Tests|IT|Spec)\.(?:java|kt|scala|groovy|cs|php|swift)|.*_spec\.rb|.*Tests?\.cs)$")
 _VENDOR_DIRS = frozenset({"compiled", "bower_components", "jspm_packages", "web_modules", "external", "externals"})
 _VENDOR_STATIC_DIRS = frozenset({"lib", "libs", "vendor", "vendors", "plugins", "third-party", "thirdparty", "3rdparty"})
@@ -123,7 +125,8 @@ def path_kind(rel: str) -> str | None:
     as whole segments; file names by the usual test-file conventions (test_x.py, x_test.go, x.spec.ts, XTest.java)."""
     parts = rel.replace("\\", "/").split("/")
     dirs, name = [p.lower() for p in parts[:-1]], parts[-1]
-    if any(d in _TEST_DIRS for d in dirs) or (dirs and dirs[0] == "t") or _TEST_FILE.match(name):
+    # .NET names a test project by its last word: `ZoomNet.UnitTests`, `Client.Testing.End2End`
+    if any(d in _TEST_DIRS or ("." in d and d.rsplit(".", 1)[1] in _DOTNET_TESTS) for d in dirs) or (dirs and dirs[0] == "t") or _TEST_FILE.match(name):
         return "test"
     if any(d in _EXAMPLE_DIRS for d in dirs):
         return "example"
@@ -305,7 +308,7 @@ ENTROPY_RULE = {"id": "SEC011", "severity": "high", "cwe": "CWE-798",
 
 # Long random text every visitor receives or that expires in minutes: the page-speed snippet a content network (Akamai
 # mPulse) adds to a saved page, and the signature of one signed HTTP request (it proves a key, it is not the key).
-_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\balgorithm="rsa-sha256",\s*headers=["]""")
+_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\bcode_challenge\b|^\s*-?\s*secure:\s|<s:\w+ x:Key="|\balgorithm="rsa-sha256",\s*headers=["]""")
 
 
 def _shannon(s: str) -> float:
@@ -340,6 +343,62 @@ def _looks_random(val: str) -> tuple[bool, float]:
         return False, 0.0                 # every trigger needs a digit; words and identifiers are skipped cheaply
     ent = _shannon(val)
     return ent >= 3.5, ent
+
+
+_FIREBASE = re.compile(r"\b(?:authDomain|messagingSenderId|storageBucket|FIREBASE_\w*(?:AUTH_DOMAIN|SENDER_ID))\b")
+_PR_HEAD = re.compile(r"pull_request\.head\.|head[._]ref|head[._]sha|refs/pull/|gh pr checkout")
+
+
+_PEM_LABEL = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[rn])*[\"'`]\s*[,)]")
+_KEY_BODY = re.compile(r"[A-Za-z0-9+/]{40}")
+_SEC004_PARTS = re.compile(r"""([\w-]+)['"]?\s*[:=]\s*['"]([^'"\s]+)['"]""")
+
+
+_TRANSLATIONS = re.compile(r"(?i)(?:^|/)(?:messages|locales?|i18n|lang|languages?|translations?|l10n)/(?:.*/)?[^/]+\.(?:json|ya?ml|ts|js|php|po|properties)$")
+
+
+def _not_a_secret(rule_id: str, rel: str, line: str, lines: list[str], lineno: int) -> bool:
+    """Text that names a secret without holding one: the PEM header a program strips or looks for
+    (`pem.Replace("-----BEGIN PRIVATE KEY-----", "")`), a constant whose value is its own name
+    (`API_KEY = "ApiKey"`, `"x-api-key": "x-api-key"`), the type name of an API example (`"password": "string"`)."""
+    if rule_id == "SEC001":
+        return bool(_PEM_LABEL.search(line)) and not any(_KEY_BODY.search(x) for x in lines[lineno - 1:lineno + 2])
+    if rule_id != "SEC004":
+        return False
+    pairs = _SEC004_PARTS.findall(line)
+    if len(pairs) != 1:
+        return False
+    name, value = (re.sub(r"[^a-z0-9]", "", x.lower()) for x in pairs[0])
+    if value in ("string", "required") or (name == value and rel.endswith((".cs", ".java"))
+                                           and re.search(r"\bconst\b|\bstatic\s+final\b", line)) or (name == value and rel.lower().endswith((".md", ".mdx", ".rst"))):
+        return True
+    if value in ("passwort", "contrasea", "motdepasse", "wachtwoord", "senha", "parola") \
+            or (_TRANSLATIONS.search(rel) and not re.search(r"\d", value)):
+        return True                       # "password": "Passwort" in messages/de.json: the word itself, translated
+    return "key" in name and re.fullmatch(re.escape(name) + r"(?:auth|header|name|field|scheme)?", value) is not None
+
+
+def _encoded_text(tok: str) -> bool:
+    """Base64 of readable text (JSON, an expression): content somebody encoded, where a random key gives random bytes."""
+    import base64
+    try:
+        raw = base64.b64decode(tok + "=" * (-len(tok) % 4), validate=True)
+    except ValueError:
+        return False
+    return len(raw) >= 24 and all(32 <= b < 127 or b in (9, 10, 13) for b in raw)
+
+
+def _merge_secret_hits(findings: list[Finding], n: int, lines: list[str], lineno: int) -> None:
+    """The last ``n`` findings are of one line: a token of a known service is reported once, not also as a hard-coded
+    password; the key of a Firebase web configuration is public by design (access is decided by its security rules)."""
+    hits = findings[-n:]
+    token = next((f for f in hits if f.rule_id == "SEC003"), None)
+    if token is None:
+        return
+    if "AIza" in token.snippet and _FIREBASE.search("\n".join(lines[max(0, lineno - 9):lineno + 8])):
+        token.severity = "low"
+        token.extra["why"] = "Firebase web configuration: this key identifies the project and is sent to every visitor"
+    findings[-n:] = [f for f in hits if f.rule_id != "SEC004"]
 
 
 def _sec011(rel: str, lineno: int, line: str, ent: float, reason: str) -> list[Finding]:
@@ -386,12 +445,18 @@ def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = N
     """
     if "-----BEGIN" in line and "PRIVATE" not in line:
         return []                         # one-line PEM certificate / public key (private keys have their own rule)
+    if "__pyx_" in line:
+        return []                         # C code generated by Cython: long mangled names
     # 1a. whole quoted literals bound to a secret name
     for m in _LITERAL.finditer(line):
         val = m.group(2)
         before = line[max(0, m.start() - 120):m.start() + 1]
         if _VALUE_CONTEXT_SKIP.search(before[:-1]) or not _secret_name(before, ctx_name):
             continue
+        if re.search(r"(?i)\bf$", before[:-1]) and "{" in val:
+            continue                      # a Python f-string puts the value together when it runs
+        if "." in val and all(_wordy(p) or re.fullmatch(r"v?\d+", p) for p in val.split(".")):
+            continue                      # a dotted name: "vextjs.appSchemaRuntime.v1"
         ok, ent = _looks_random(val)
         if ok:
             return _sec011(rel, lineno, line, ent, "token assigned to a secret-like name")
@@ -408,9 +473,14 @@ def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = N
         ok, ent = _looks_random(tok)
         if not ok:
             continue
+        if re.match(r"[\"']\s*:\s*[\d{\[]" if rel.endswith(".json") else r"(?!)", line[m.end():]) \
+                or (_wordy(tok) and re.match(r"[\"']\s*:", line[m.end():])):
+            continue                      # the name of a JSON field, not a value
         before = line[max(0, m.start() - 120):m.start()]
         if _VALUE_CONTEXT_SKIP.search(before) or _FILE_EXT.match(line, m.end()) or _NAMED_REF.search(before):
             continue                      # a file name (`ISO-IEC29500-4_2016.xsd`), a reference to another component
+        if rel.endswith((".ts", ".tsx", ".cs", ".java", ".kt", ".swift")) and re.search(r"\w\??\s*:\s*$", before) and _wordy(tok):
+            continue                      # a type: `private credentials: Oauth2AuthHeaderProviderCredentials;`
         if _secret_name(before, ctx_name):
             return _sec011(rel, lineno, line, ent, "token assigned to a secret-like name")
         if blob or any(a.start() <= m.start() < a.end() for a in _IMG_SRC.finditer(line)):
@@ -421,7 +491,7 @@ def _entropy_findings(rel: str, lineno: int, line: str, ctx_name: str | None = N
         if (mixed and ent >= 4.2 and len(tok) >= 40 and not _HEXONLY.match(tok) and not tok.startswith("MII")
                 and not _in_url(line, m.start()) and not _ROUTE_PATH.search(tok) and not _ETH_ADDRESS.match(tok)
                 and not _wordy(tok) and not _UUID_NAME.match(tok)
-                and not _IDENT_PARTS.match(tok)):
+                and not _IDENT_PARTS.match(tok) and not _encoded_text(tok)):
             return _sec011(rel, lineno, line, ent, "standalone high-entropy token")
     return []
 
@@ -627,14 +697,27 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
                     if sp and _py_inert_match(rule, m, sp) and \
                             all(_py_inert_match(rule, m2, sp) for m2 in rule.pattern.finditer(line)):
                         continue            # only in a comment / in prose inside a string, never as code
+                if rule.id in ("SEC001", "SEC004") and _not_a_secret(rule.id, rel, line, all_lines, lineno):
+                    continue
+                sev = rule.severity
+                if rule.id == "CI002" and not _PR_HEAD.search(text):
+                    if line.lstrip().startswith("#") or "actions/checkout" not in text:
+                        continue            # a comment, or a workflow that never fetches code (labels, comments)
+                    sev = "low"             # it checks out the base branch, which the pull request cannot change
+                if rule.id == "EXE004" and _LITERAL_SHELL.search(line):
+                    sev = "low"             # one fixed command: a shell that is not needed, nothing to inject
+                elif rule.id == "INJ004" and not _PAGE_INPUT.search(line):
+                    sev = "medium"          # a pattern alone, worth a look; what data flow proves is reported as DF013
                 line_hits += 1
                 findings.append(Finding(
-                    rule_id=rule.id, severity=rule.severity, title=rule.title, title_ar=rule.title_ar,
+                    rule_id=rule.id, severity=sev, title=rule.title, title_ar=rule.title_ar,
                     file=rel, line=lineno, snippet=line.strip()[:200], advice=rule.advice, cwe=rule.cwe,
                 ))
         # generic entropy check only if no explicit secret rule already matched this line
         starts = _BLOB_START.search(line)
         in_blob = bool(starts) or (in_blob and bool(_BLOB_PIECE.match(line)))
+        if line_hits > 1 or (line_hits and "AIza" in line):
+            _merge_secret_hits(findings, line_hits, all_lines, lineno)
         if not line_hits and entropy_on and not in_key and not _PUBLIC_VALUE.search(line):
             findings.extend(_entropy_findings(rel, lineno, line, prev_ctx, in_blob))
     return findings
@@ -850,8 +933,14 @@ def apply_audit_profile(findings: list[Finding], projects, audit: bool) -> list[
             f.extra["audit"] = True
             f.extra["audit_note"] = "audit lead: no untrusted source was traced to this call by data-flow analysis"
         out.append(f)
-    return out
+    # the query over the program database and the pattern rule report the same `verify=False`: one finding
+    tls = {(f.file, f.line) for f in out if f.rule_id == "CRY002"}
+    return [f for f in out if f.rule_id != "vql/tls-verify-disabled" or (f.file, f.line) not in tls]
 
+
+# the whole command is one fixed string: os.system("git pull"), subprocess.run("sleep 2", shell=True)
+_PAGE_INPUT = re.compile(r"\blocation\.|\bdocument\.(?:URL|cookie|referrer)|URLSearchParams|\.data\b|\breq(?:uest)?\.")
+_LITERAL_SHELL = re.compile(r"""(?:os\.(?:system|popen)|subprocess\.\w+)\s*\(\s*[rRbB]?(?:"[^"\\]*"|'[^'\\]*')\s*(?:\)|,\s*\w+\s*=)""")
 
 _CONTAINER_CTORS = {"list", "dict", "set", "bytearray", "deque", "defaultdict", "OrderedDict", "Counter", "ChainMap",
                     "SimpleNamespace", "array"}

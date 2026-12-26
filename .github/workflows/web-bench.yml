@@ -79,7 +79,7 @@ jobs:
           curl -sSLo zap.zip https://github.com/zaproxy/zaproxy/releases/download/v2.17.0/ZAP_2.17.0_Crossplatform.zip
           echo "${ZAP_ZIP_SHA256}  zap.zip" | sha256sum -c -
           unzip -q zap.zip -d "$RUNNER_TEMP"
-          # zap.sh cannot read a four-part version (25.0.5.1), so never fall back to the image's default Java
+          # a fixed Java, not the image's default, so results change only when we change it
           J="${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:-}}"; test -x "$J/bin/java"
           echo "$J/bin" >> "$GITHUB_PATH"; echo "JAVA_HOME=$J" >> "$GITHUB_ENV"
       - name: ZAP passive baseline (no active scan)

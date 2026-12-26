@@ -31,7 +31,7 @@
      "names": ["child_process.spawn", "child_process.spawnSync", "child_process.execFile", "child_process.execFileSync", "child_process.fork", "builtins.spawn", "builtins.spawnSync", "builtins.execFile", "builtins.execFileSync"],
      "title": "Tainted command/program reaches a child process", "title_ar": "أمر أو برنامج ملوّث يصل إلى عملية فرعية",
      "advice": "ثبّت البرنامج ولا تمرّر الأمر من المدخلات؛ تجنّب shell: true."},
-    {"rule": "DF004", "severity": "high", "cwe": "CWE-89", "label": "SQL query", "args": [0],
+    {"rule": "DF004", "severity": "high", "cwe": "CWE-89", "label": "SQL query", "args": [0], "receiver_not": "(?i)(^|\\.)(bash|shell|cmd|terminal|commands?|ssh|zsh|powershell|commandLine)$",
      "names": ["query", "execute", "raw", "knex.raw", "sequelize.query", "db.query", "pool.query", "connection.query", "client.query", "conn.query", "literal", "Sequelize.literal", "$queryRawUnsafe", "$executeRawUnsafe", "aggregate", "find", "findOne", "where"],
      "title": "Tainted data reaches a database query", "title_ar": "بيانات غير موثوقة تصل إلى استعلام قاعدة بيانات",
      "advice": "استخدم استعلامات مُعَلَّمة/placeholders وتحقق من أنواع المدخلات (حقن SQL/NoSQL)."},

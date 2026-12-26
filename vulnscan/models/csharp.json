@@ -219,6 +219,7 @@
     },
     {
       "rule": "DF004",
+      "receiver_not": "(?i)(^|\\.)(\\w*CommandLine\\w*|app|shell|bash|process\\w*)$",
       "severity": "high",
       "cwe": "CWE-89",
       "label": "SQL",
