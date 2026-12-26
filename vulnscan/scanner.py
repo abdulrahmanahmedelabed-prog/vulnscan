@@ -34,7 +34,7 @@ SKIP_FILE_GLOBS = (
     "pnpm-lock.yaml", "*.svg", "*.ttf", "*.otf", "*.woff*", "*.png", "*.jpg",
     "*.jpeg", "*.gif", "*.ico", "*.pdf", "*.mp3", "*.wav", "*.mp4", "*.zip",
     "*.gz", "*.bin", "*.so", "*.dylib", "*.dll", "*.class", "*.jar", "*.pyc",
-    "*.wasm", "*.dex", "*.vql", "go.sum",
+    "*.wasm", "*.dex", "*.ai", "*.vql", "go.sum",
 )
 ARCHIVE_EXTS = (".zip", ".jar", ".war", ".ear", ".apk", ".aar", ".whl", ".ipa", ".nupkg",
                 ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz")
@@ -101,6 +101,8 @@ def iter_files(root: pathlib.Path, excludes: list[str]):
 _TEST_DIRS = frozenset({"test", "tests", "testing", "__tests__", "__test__", "spec", "specs", "e2e", "cypress",
                         "fixtures", "__fixtures__", "testdata", "test_data", "test-data", "__mocks__", "testsuite",
                         "integration-tests", "integration_tests", "unittests", "unit_tests", "functional_tests"})
+_DOTNET_TESTS = frozenset({"test", "tests", "testing", "unittest", "unittests", "integrationtests", "functionaltests", "specs",
+                           "acceptancetests", "end2end", "e2e", "testkit", "testdata"})
 _DOC_DIRS = frozenset({"doc", "docs", "docs_src", "documentation", "_docs", "site-docs"})
 _EXAMPLE_DIRS = frozenset({"example", "examples", "sample", "samples", "demo", "demos", "tutorial", "tutorials",
                            "benchmarks", "sandbox"})
@@ -123,7 +125,8 @@ def path_kind(rel: str) -> str | None:
     as whole segments; file names by the usual test-file conventions (test_x.py, x_test.go, x.spec.ts, XTest.java)."""
     parts = rel.replace("\\", "/").split("/")
     dirs, name = [p.lower() for p in parts[:-1]], parts[-1]
-    if any(d in _TEST_DIRS for d in dirs) or (dirs and dirs[0] == "t") or _TEST_FILE.match(name):
+    # .NET names a test project by its last word: `ZoomNet.UnitTests`, `Client.Testing.End2End`
+    if any(d in _TEST_DIRS or ("." in d and d.rsplit(".", 1)[1] in _DOTNET_TESTS) for d in dirs) or (dirs and dirs[0] == "t") or _TEST_FILE.match(name):
         return "test"
     if any(d in _EXAMPLE_DIRS for d in dirs):
         return "example"
@@ -305,7 +308,7 @@ ENTROPY_RULE = {"id": "SEC011", "severity": "high", "cwe": "CWE-798",
 
 # Long random text every visitor receives or that expires in minutes: the page-speed snippet a content network (Akamai
 # mPulse) adds to a saved page, and the signature of one signed HTTP request (it proves a key, it is not the key).
-_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\bcode_challenge\b|\balgorithm="rsa-sha256",\s*headers=["]""")
+_PUBLIC_VALUE = re.compile(r"""\bBOOMR_API_key=|"ak\.(?:pv|tlsv|quicv|dpoabenc|bpcip)"\s*:|\bcode_challenge\b|^\s*-?\s*secure:\s|<s:\w+ x:Key="|\balgorithm="rsa-sha256",\s*headers=["]""")
 
 
 def _shannon(s: str) -> float:
@@ -366,7 +369,8 @@ def _not_a_secret(rule_id: str, rel: str, line: str, lines: list[str], lineno: i
     if len(pairs) != 1:
         return False
     name, value = (re.sub(r"[^a-z0-9]", "", x.lower()) for x in pairs[0])
-    if value == "string" or (name == value and rel.lower().endswith((".md", ".mdx", ".rst"))):
+    if value in ("string", "required") or (name == value and rel.endswith((".cs", ".java"))
+                                           and re.search(r"\bconst\b|\bstatic\s+final\b", line)) or (name == value and rel.lower().endswith((".md", ".mdx", ".rst"))):
         return True
     if value in ("passwort", "contrasea", "motdepasse", "wachtwoord", "senha", "parola") \
             or (_TRANSLATIONS.search(rel) and not re.search(r"\d", value)):
@@ -700,6 +704,10 @@ def _scan_bytes(path: pathlib.Path, rel: str, raw: bytes, rules: list[Rule], ign
                     if line.lstrip().startswith("#") or "actions/checkout" not in text:
                         continue            # a comment, or a workflow that never fetches code (labels, comments)
                     sev = "low"             # it checks out the base branch, which the pull request cannot change
+                if rule.id == "EXE004" and _LITERAL_SHELL.search(line):
+                    sev = "low"             # one fixed command: a shell that is not needed, nothing to inject
+                elif rule.id == "INJ004" and not _PAGE_INPUT.search(line):
+                    sev = "medium"          # a pattern alone, worth a look; what data flow proves is reported as DF013
                 line_hits += 1
                 findings.append(Finding(
                     rule_id=rule.id, severity=sev, title=rule.title, title_ar=rule.title_ar,
@@ -924,12 +932,6 @@ def apply_audit_profile(findings: list[Finding], projects, audit: bool) -> list[
                 continue
             f.extra["audit"] = True
             f.extra["audit_note"] = "audit lead: no untrusted source was traced to this call by data-flow analysis"
-        if f.rule_id == "EXE004" and _LITERAL_SHELL.search(f.snippet):
-            f.severity = "low"             # one fixed command: a shell that is not needed, nothing to inject
-        elif f.rule_id == "INJ004" and f.severity == "high" and f.file in analyzed and f.line not in analyzed[f.file]:
-            # the value was followed and nothing untrusted was found to reach it in this project: worth a look, not proof
-            f.severity = "medium"
-            f.extra["unproven"] = "no untrusted source was traced to this call; it depends on what its callers pass"
         out.append(f)
     # the query over the program database and the pattern rule report the same `verify=False`: one finding
     tls = {(f.file, f.line) for f in out if f.rule_id == "CRY002"}
@@ -937,6 +939,7 @@ def apply_audit_profile(findings: list[Finding], projects, audit: bool) -> list[
 
 
 # the whole command is one fixed string: os.system("git pull"), subprocess.run("sleep 2", shell=True)
+_PAGE_INPUT = re.compile(r"\blocation\.|\bdocument\.(?:URL|cookie|referrer)|URLSearchParams|\.data\b|\breq(?:uest)?\.")
 _LITERAL_SHELL = re.compile(r"""(?:os\.(?:system|popen)|subprocess\.\w+)\s*\(\s*[rRbB]?(?:"[^"\\]*"|'[^'\\]*')\s*(?:\)|,\s*\w+\s*=)""")
 
 _CONTAINER_CTORS = {"list", "dict", "set", "bytearray", "deque", "defaultdict", "OrderedDict", "Counter", "ChainMap",

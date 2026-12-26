@@ -178,3 +178,62 @@ def test_rust_member_named_url(tmp_path):
 def test_a_wrapper_named_parse_args(tmp_path):
     src = "import argparse\ndef parse_args():\n    return argparse.ArgumentParser().parse_args()\n\ndef main():\n    a = parse_args()\n    open(a.f)\n"
     assert not _sev(tmp_path, "a.py", src, "DF005")
+
+
+def test_a_map_is_not_a_function_of_the_same_name(tmp_path):
+    src = """import { Router } from 'express'
+async function get(url: string) { return fetch(url) }
+const inFlight = new Map()
+export function reg(app: Router) {
+  app.get('/x/:id', async (req, res) => {
+    res.json(await inFlight.get(req.params.id))
+  })
+  app.get('/y', async (req, res) => {
+    res.json(await get(req.query.u))
+  })
+}
+"""
+    (tmp_path / "hub.ts").write_text(src)
+    assert {f.line for f in scan_path(tmp_path, notes=[])[0] if f.rule_id == "DF010"} == {9}
+
+
+@pytest.mark.parametrize("folder,kind", [("Src/Zoom.UnitTests", "test"), ("Api.Testing.End2End", "test"), ("Api.Client", None),
+                                         ("latest.tests.d", None)])
+def test_dotnet_test_projects(folder, kind):
+    from vulnscan.scanner import path_kind
+    assert path_kind(f"{folder}/Data/a.json") == kind
+
+
+@pytest.mark.parametrize("name,text,rule", [
+    ("appveyor.yml", "    secure: UBKXVuF4UwMea9mcl8hGLaHxOTBu3GNgzPvuEUWIzU+Nf6a8eTtB\n", "SEC011"),
+    ("C.cs", 'public const string ClientSecret = "client_secret";\n', "SEC004"), ("a.json", '"password": "REQUIRED"\n', "SEC004"),
+])
+def test_encrypted_values_and_field_names(tmp_path, name, text, rule):
+    assert _sev(tmp_path, name, text, rule) == []
+
+
+@pytest.mark.parametrize("name,text,rule,found", [
+    ("a.py", "class A:\n    def go(self, f):\n        return self.yaml.load(f)\n", "DES002", False),
+    ("a.py", "import yaml\ndef go(f):\n    return yaml.load(f)\n", "DES002", True),
+    ("a.js", "const u = window.location.pathname;\nfetch(u);\n", "DF010", False),
+    ("a.js", "const u = window.location.hash;\nel.innerHTML = u;\n", "DF013", True),
+    ("a.js", "app.get('/x', (req, res) => { this.bash.execute(req.query.a); });\n", "DF004", False),
+    ("a.js", "app.get('/x', (req, res) => { pool.execute(req.query.a); });\n", "DF004", True),
+    ("a.py", "@app.route('/b/<i>')\ndef b(i):\n    requests.get(f\"{cfg['URL']}/book/{i}\")\n", "DF010", False),
+    ("a.py", "@app.route('/b/<i>')\ndef b(i):\n    requests.get(f\"{i}/book/1\")\n", "DF010", True),
+    ("a.py", "@app.route('/b/<i>')\ndef b(i):\n    requests.get(f\"{cfg['URL']}{i}\")\n", "DF010", True),
+])
+def test_receivers_and_addresses(tmp_path, name, text, rule, found):
+    assert bool(_sev(tmp_path, name, ("import requests\n" if "requests" in text else "") + text, rule)) is found
+
+
+@pytest.mark.parametrize("url,found", [("`/api/items/${n}`", False), ("`/${n}`", True), ("'/api/' + n", False), ("n + '/api'", True)])
+def test_a_path_of_the_site_itself(tmp_path, url, found):
+    src = f"app.get('/x', async (req, res) => {{\n  const n = req.query.n;\n  await fetch({url});\n}});\n"
+    assert bool(_sev(tmp_path, "a.js", src, "DF010")) is found
+
+
+def test_inner_html_with_page_input_stays_high(tmp_path):
+    page = "<script>\nout.innerHTML = %s;\n</script>\n"
+    assert _sev(tmp_path, "a.html", page % "labels.help", "INJ004") == ["medium"]
+    assert _sev(tmp_path, "a.html", page % "decodeURI(location.hash)", "INJ004") == ["high"]

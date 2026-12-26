@@ -211,7 +211,7 @@ RULES: list[Rule] = [
          _r(r"\b(pickle|cPickle|marshal|shelve|dill)\.(load|loads|open)\s*\((?!\s*(pickle|cPickle|marshal|dill|cloudpickle)\.dumps\s*\()"),
          "لا تفك تسلسل بيانات غير موثوقة؛ استخدم JSON.", "CWE-502", PY),
     Rule("DES002", "high", "yaml.load without SafeLoader", "yaml.load بدون SafeLoader",
-         _r(r"yaml\.load\s*\((?![^)]*(SafeLoader|safe_load|Loader\s*=\s*yaml\.(Safe|Base)Loader))"),
+         _r(r"(?<![.\w])yaml\.load\s*\((?![^)]*(SafeLoader|safe_load|Loader\s*=\s*yaml\.(Safe|Base)Loader))"),
          "استخدم yaml.safe_load.", "CWE-502", PY),
     Rule("DES003", "high", "Java ObjectInputStream.readObject", "ObjectInputStream.readObject",
          _r(r"\bnew\s+ObjectInputStream\s*\(|\.readObject\s*\(\s*\)"), "تجنب تسلسل Java للبيانات غير الموثوقة أو استخدم ObjectInputFilter.",

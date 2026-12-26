@@ -1050,6 +1050,9 @@ def _positional_parts(node):
         node = node.func.value if isinstance(node.func, ast.Attribute) else None
 
 
+_JS_COLLECTION_METHODS = frozenset({
+    "get", "set", "has", "delete", "add", "clear", "keys", "values", "entries", "push", "pop", "shift", "unshift", "map",
+    "filter", "find", "forEach", "reduce", "some", "every", "includes", "indexOf", "join", "slice", "splice", "concat", "sort"})
 _PATH_CWES = frozenset({"CWE-22", "CWE-23", "CWE-36", "CWE-73"})
 # What the operator's own input (command line, environment, console) may legitimately choose: which file to open
 # and which URL to fetch are the program's function, not an attack on it.
@@ -1448,6 +1451,8 @@ class Project:
             head = file.get("aliases", {}).get(parts[0])
             if head and head[0] == "mod" and self._external_module(head[1]):
                 return None                     # `json.load(...)` after `import json`: the library function
+            if short in _JS_COLLECTION_METHODS and self.m.get("language") == "javascript" and not head:
+                return None                     # `inFlight.get(id)` of a Map, not `async function get(url)` of the file
             q = self._match(self.simple_funcs, parts[-1], ".".join(parts[:-1]), mod)
             if q:
                 return q
@@ -2408,7 +2413,8 @@ class Project:
             head = const_str(left)
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
             head = const_str(node.func.value)
-        return bool(head) and bool(re.match(r"(?i)^[a-z][a-z0-9+.-]*://[^/{}%?#@]+/", head))
+        # `/api/instances/${name}` is a path of the site itself; "/" + x is not (x may begin with another slash)
+        return bool(head) and bool(re.match(r"(?i)^(?:[a-z][a-z0-9+.-]*://[^/{}%?#@]+/|/[\w.-]+/)", head))
 
     def _sink_taint(self, mod, cls, node, env, si):
         """The most significant origin of `node` that still matters for sink `si` (context-escaped ones don't)."""
@@ -2723,6 +2729,11 @@ class Project:
             for v in node.values:
                 if isinstance(v, ast.FormattedValue):
                     out.extend(self._taints(mod, cls, v.value, env))
+            if out and len(node.values) > 2 and isinstance(node.values[0], ast.FormattedValue) \
+                    and isinstance(node.values[1], ast.Constant) and re.match(r"/(?!/)", str(node.values[1].value)) \
+                    and not self._taints(mod, cls, node.values[0].value, env):
+                # f"{config['URL']}/books/{book_id}": what stands before the first slash is not input: a fixed host
+                out = [(o[0], o[1], _trail(o), _safe_for(o) | {"CWE-918"}) + tuple(o[4:]) for o in out]
             return out
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
             return self._comprehension_taints(mod, cls, node, env)
@@ -2912,6 +2923,10 @@ class Project:
             trail = (_step((self.files.get(mod) or {}).get("path", ""), node.lineno, f"include {inc}"),) if inc else ()
             if self._is_local_source(mod, node):
                 return ("source", src, trail, _LOCAL_SAFE_CWES)
+            if self.m.get("language") == "javascript" and re.match(r"(?:self\.|window\.|document\.)*location\.pathname", _dotted(
+                    node.func if isinstance(node, ast.Call) else node.value if isinstance(node, ast.Subscript) else node)):
+                # the path of the page, which the site itself routed: a link cannot put another host in it
+                return ("source", src, trail, frozenset({"CWE-918"}))
             if src.endswith("— HTTP response"):
                 return ("source", src, trail, frozenset({"CWE-918"}))   # following a link of a page the program fetched
             return ("source", src, trail)
