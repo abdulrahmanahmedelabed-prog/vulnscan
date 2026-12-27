@@ -75,6 +75,8 @@ from a **local web UI** in English and Arabic.
   [docs/apex-tested.md](docs/apex-tested.md).
 - **1.8.1: fewer false alarms outside APEX** — in 20 public TypeScript, JavaScript, Python and C# projects not used for tuning,
   high and critical findings went from 163 to 83. What is left is not all real: outside APEX and PL/SQL, expect to review.
+- **1.8.2: a report you can hand over** — report columns that hold form fields, links and numbers are no longer reported as
+  unescaped, a control is shown with "open findings" instead of "fail", and PDF readers recognise the signature of the PDF report.
 - **Before that, in 1.7:**
 - **Signed PDF compliance report (Pro)** — with a Pro or Team license and the Kashif Pro package,
   `--audit-report audit.pdf` writes the auditor report as a PDF in English or Arabic, signed with an Ed25519 key kept on
@@ -275,7 +277,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.1`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.2`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -603,7 +605,9 @@ kashif license remove
 
 With a Pro or Team license and the Kashif Pro package, the auditor report can also be a signed PDF, in English or
 Arabic: cover with the risk score, the control matrix of each framework, and every finding with its evidence. Each
-report is signed with an Ed25519 key kept on your machine; its fingerprint is printed on the cover. Checking a
+report is signed with an Ed25519 key kept on your machine; its fingerprint is printed on the cover. With Kashif Pro 1.1 the file
+also carries a standard PDF signature, so PDF readers show whether it has changed. They report an unknown signer, because no authority
+issued the certificate, and the signing time is the clock of your machine. Checking a
 signature is free and needs no license, so anyone you hand the report to can run `kashif verify-report`.
 
 ```bash
@@ -661,6 +665,8 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 - **اختبار على تطبيقات لم يرها،** مع قياس ما يفوته لا الإنذارات الكاذبة وحدها: [docs/apex-tested.md](docs/apex-tested.md).
 - **1.8.1: إنذارات كاذبة أقل خارج APEX:** في 20 مشروعًا عامًا (TypeScript وJavaScript وPython وC#‎) لم تُستخدم في الضبط، انخفضت النتائج
   العالية والحرجة من 163 إلى 83. ما بقي ليس كله صحيحًا: خارج APEX وPL/SQL توقّع أن تراجع النتائج.
+- **1.8.2: تقرير يصلح للتسليم:** لم تعد أعمدة الحقول والروابط والأرقام تُعدّ غير مهرَّبة، ويظهر الضابط بحالة «نتائج مفتوحة» لا «راسب»،
+  وتتعرف قارئات PDF على توقيع التقرير.
 - **وقبل ذلك في 1.7:**
 - **تقرير امتثال PDF موقَّع (Pro):** مع ترخيص Pro أو Team وحزمة Kashif Pro يكتب `--audit-report audit.pdf` تقرير المدقق
   ملف PDF بالعربية أو الإنجليزية، موقَّعًا بمفتاح Ed25519 محفوظ على جهازك. التفاصيل في قسم «تقرير امتثال PDF موقَّع».
@@ -1471,7 +1477,8 @@ kashif license remove
 ### تقرير امتثال PDF موقَّع (Pro)
 
 مع ترخيص Pro أو Team وحزمة Kashif Pro يمكن أن يكون تقرير المدقق ملف PDF موقَّعًا بالعربية أو الإنجليزية: غلاف بدرجة الخطر،
-ومصفوفة الضوابط لكل إطار، وكل نتيجة مع دليلها. يُوقَّع كل تقرير بمفتاح Ed25519 محفوظ على جهازك، وتظهر بصمته على الغلاف.
+ومصفوفة الضوابط لكل إطار، وكل نتيجة مع دليلها. يُوقَّع كل تقرير بمفتاح Ed25519 محفوظ على جهازك. ومنذ Kashif Pro 1.1 يحمل الملف أيضًا توقيع PDF قياسيًا، فتبيّن
+قارئات PDF هل تغيّر. وتذكر أن الموقّع غير معروف لأن الشهادة غير صادرة عن جهة تصديق، ووقت التوقيع من ساعة جهازك. وتظهر بصمته على الغلاف.
 والتحقق من التوقيع مجاني ولا يحتاج ترخيصًا، فيستطيع كل من تسلّمه التقرير أن يشغّل `kashif verify-report`.
 
 ```bash

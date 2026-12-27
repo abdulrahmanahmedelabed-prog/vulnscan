@@ -106,6 +106,7 @@ _DOTNET_TESTS = frozenset({"test", "tests", "testing", "unittest", "unittests", 
 _DOC_DIRS = frozenset({"doc", "docs", "docs_src", "documentation", "_docs", "site-docs"})
 _EXAMPLE_DIRS = frozenset({"example", "examples", "sample", "samples", "demo", "demos", "tutorial", "tutorials",
                            "benchmarks", "sandbox"})
+_TOOL_DIRS = frozenset({".claude", ".cursor", ".codex", ".gemini", ".windsurf", ".agents"})   # coding-assistant files, not the application
 _TEST_FILE = re.compile(r"(?:^test_.*\.py|.*_test\.(?:py|go|rb|exs?)|^conftest\.py|.*\.(?:test|spec|e2e|mocks?)\.[cm]?[jt]sx?"
                         r"|.*(?:Test|Tests|IT|Spec)\.(?:java|kt|scala|groovy|cs|php|swift)|.*_spec\.rb|.*Tests?\.cs)$")
 _VENDOR_DIRS = frozenset({"compiled", "bower_components", "jspm_packages", "web_modules", "external", "externals"})
@@ -132,6 +133,8 @@ def path_kind(rel: str) -> str | None:
         return "example"
     if any(d in _DOC_DIRS for d in dirs):
         return "docs"
+    if any(d in _TOOL_DIRS for d in dirs):
+        return "tooling"
     return None
 
 

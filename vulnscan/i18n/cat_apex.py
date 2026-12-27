@@ -86,6 +86,10 @@ CATALOG: dict[str, str] = {
         "Re-enable Escape special characters, or escape the value with apex_escape.html in the query.",
     "أعد تفعيل Escape special characters، أو هرّب القيمة بـ apex_escape.html.":
         "Re-enable Escape special characters, or escape the value with apex_escape.html.",
+    "هذا العمود حقل APEX_ITEM: لا تُعد تفعيل التهريب للعمود وإلا ظهر الحقل نصًا. هرّب القيمة داخل الاستدعاء: "
+    "apex_escape.html_attribute(...).":
+        "This column is an APEX_ITEM field: do not turn escaping back on for the column, or the field is shown as text. Escape "
+        "the value inside the call: apex_escape.html_attribute(...).",
     "لا تضع قيم المستخدم في تعليمات النظام.": "Do not put user-controlled values in the system prompt.",
     "لا تضع قيم المستخدم في تعليمات النظام؛ مرّرها كرسالة مستخدم، وقيّد ما يستطيع المساعد الوصول إليه.":
         "Do not put user-controlled values in the system prompt; pass them as a user message, "

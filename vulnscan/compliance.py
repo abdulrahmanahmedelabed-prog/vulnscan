@@ -176,11 +176,12 @@ STR = {
         "b_generic": "Generic", "b_generic_txt": "The control concerns every finding (for example developer security "
                                                  "testing).",
         "m_status": "Control status",
-        "m_status_txt": "Fail: at least one mapped finding of severity {sev} or higher. Review: only findings below "
+        "m_status_txt": "Open findings: at least one mapped finding of severity {sev} or higher. Review: only findings below "
                         "that severity. No findings: nothing mapped to the control; this is absence of "
                         "findings, not proof that the control is met. A control that concerns every finding "
                         "(basis Generic, for example developer security testing) is shown as Review at most: the "
-                        "findings are what that activity produces, not evidence that it is missing.",
+                        "findings are what that activity produces, not evidence that it is missing. Whether a control is met is the "
+                        "assessor's decision.",
         "m_risk": "Risk score",
         "m_risk_txt": "W = 10 x critical + 5 x high + 2 x medium + 0.5 x low; score = 100 x (1 - e^(-W/25)), rounded. "
                       "Rating: 0 none, 1-24 low, 25-49 moderate, 50-74 high, 75-100 critical; never below \"high\" "
@@ -196,7 +197,7 @@ STR = {
         "critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info",
         "framework": "Framework", "controls_with": "Controls with findings", "mapped": "Findings mapped",
         "unmapped": "Not mapped", "status": "Status", "top_controls": "Controls with the most findings",
-        "st_fail": "Fail", "st_warn": "Review", "st_pass": "No findings",
+        "st_fail": "Open findings", "st_warn": "Review", "st_pass": "No findings",
         "control": "Control", "title": "Title", "total": "Total", "evidence": "Evidence", "basis": "Basis",
         "no_findings": "No findings were reported.",
         "hit_only": "{n} further mapped requirements have no findings and are not listed.",
@@ -250,10 +251,10 @@ STR = {
                                                "يُستخدم للأطر التي لا تنشر ربطًا بمعرّفات CWE.",
         "b_generic": "عام", "b_generic_txt": "الضابط يخص كل نتيجة (مثل اختبار المطوّر الأمني).",
         "m_status": "حالة الضابط",
-        "m_status_txt": "راسب: نتيجة واحدة على الأقل مرتبطة بخطورة {sev} أو أعلى. مراجعة: نتائج دون تلك الخطورة فقط. "
+        "m_status_txt": "نتائج مفتوحة: نتيجة واحدة على الأقل مرتبطة بخطورة {sev} أو أعلى. مراجعة: نتائج دون تلك الخطورة فقط. "
                         "لا نتائج: لا شيء مرتبط بالضابط؛ هذا غياب للنتائج وليس إثباتًا لتحقق الضابط. الضابط الذي يخص كل نتيجة "
                         "(الأساس «عام»، مثل اختبار المطوّر الأمني) يظهر بحالة «مراجعة» على الأكثر: النتائج هي ناتج ذلك "
-                        "النشاط وليست دليلًا على غيابه.",
+                        "النشاط وليست دليلًا على غيابه. والحكم على تحقق الضابط قرار المدقق.",
         "m_risk": "درجة الخطر",
         "m_risk_txt": "W = 10 × الحرجة + 5 × العالية + 2 × المتوسطة + 0.5 × المنخفضة؛ الدرجة = 100 × (1 − e^(−W/25)) "
                       "مقرّبة. التصنيف: 0 لا يوجد، 1–24 منخفض، 25–49 متوسط، 50–74 عالٍ، 75–100 حرج؛ ولا يقل عن «عالٍ» "
@@ -268,7 +269,7 @@ STR = {
         "critical": "حرج", "high": "عالٍ", "medium": "متوسط", "low": "منخفض", "info": "معلوماتي",
         "framework": "إطار العمل", "controls_with": "ضوابط عليها نتائج", "mapped": "نتائج مرتبطة",
         "unmapped": "غير مرتبطة", "status": "الحالة", "top_controls": "الضوابط الأكثر نتائج",
-        "st_fail": "راسب", "st_warn": "مراجعة", "st_pass": "لا نتائج",
+        "st_fail": "نتائج مفتوحة", "st_warn": "مراجعة", "st_pass": "لا نتائج",
         "control": "الضابط", "title": "العنوان", "total": "المجموع", "evidence": "الأدلة", "basis": "الأساس",
         "no_findings": "لم يُبلَّغ عن أي نتيجة.",
         "hit_only": "{n} متطلب آخر مرتبط بلا نتائج، ولم تُدرج.",
@@ -895,7 +896,8 @@ def _steps(f: dict, lang: str) -> list[tuple[str, int, str]]:
     for st in (path if isinstance(path, list) else [])[:_MAX_STEPS]:
         if isinstance(st, dict):
             text = st.get("text", "") if lang == "ar" else (st.get("text_en") or _to_en(st.get("text", "")))
-            out.append((str(st.get("file") or "")[:_MAX_TITLE], _int(st.get("line")), str(text or "")[:_MAX_TITLE]))
+            file = str(st.get("file") or "")
+            out.append(((_to_en(file) if lang != "ar" and "!" in file else file)[:_MAX_TITLE], _int(st.get("line")), str(text or "")[:_MAX_TITLE]))
     return out
 
 
@@ -1078,7 +1080,10 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
         out["taint_source"] = str(src or "")[:_MAX_TITLE]
         out["flow"] = [{"file": file, "line": line, "text": text} for file, line, text in _steps(f, lang)]
         out["advice"] = _clip(_f_text(f, "advice", lang), _MAX_ADVICE, lang)
-        out["component"] = str(f["extra"].get("apex_component") or "")[:_MAX_TITLE]   # "صفحة 40 › عمود: X"
+        comp = str(f["extra"].get("apex_component") or "")          # "صفحة 40 › عمود: X"
+        out["component"] = (comp if lang == "ar" else str(f["extra"].get("apex_component_en") or _to_en(comp)))[:_MAX_TITLE]
+        if lang != "ar" and "!" in str(out["file"]):               # `f100.sql!ملف إضافة/x.js`: a file inside the export
+            out["file"] = _to_en(out["file"])
         rule = apex_rules.get(out.get("rule_id", ""))
         out["rule_title"] = _clip((rule.get("title_ar") if lang == "ar" else rule.get("title")).replace("&ITEM. ", "") if rule else out["title"],
                                   _MAX_TITLE, lang)
@@ -1445,7 +1450,7 @@ def render_html(findings, meta: dict | None = None, lang: str = "en", frameworks
     ``meta``: optional ``{"target", "files_scanned", "generated_at", "notes", "notes_en", "tool_version",
     "project", "assessor", "report_generated_at"}``.
     ``lang``: ``"en"`` or ``"ar"`` (right-to-left). ``frameworks``: ids or aliases, default all.
-    ``fail_on``: lowest severity that makes a control "Fail". ``source_root``: directory of the analysed sources;
+    ``fail_on``: lowest severity that gives a control the status "Open findings". ``source_root``: directory of the analysed sources;
     when given, the appendix shows the code around each finding (files are read, never executed, and only below
     that directory; pass it only for sources you trust to appear in the report). ``mask_secrets``: hide string
     literals and assigned values in the code of hard-coded secret and key findings (default on).
@@ -1810,7 +1815,7 @@ _HELP = {
         "output": "output file (default: standard output)",
         "lang": "report language: en or ar (default: en)",
         "fail_on": "exit 1 when a selected framework has a mapped finding of this severity or higher; "
-                   "also the severity from which a control is shown as Fail (default there: medium)",
+                   "also the severity from which a control is shown with open findings (default there: medium)",
         "min_severity": "ignore findings below this severity",
         "source_root": "directory of the analysed sources, to show the code around each finding in the HTML report "
                        "(default: the scanned PATH when the input is a directory; never taken from a report file)",

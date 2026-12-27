@@ -747,6 +747,136 @@ def _escape_matters(fname: str, decoded: dict) -> bool:
     return not (fname == "create_page_item" and raw("p_display_as") in ("NATIVE_SINGLE_CHECKBOX", "NATIVE_YES_NO"))
 
 
+# ------------------------------------------------ report columns whose query builds the markup itself
+_SQL_TOKEN = re.compile(r"""--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"[^"]*"|\|\||=>|<=|>=|<>|!=|[\w$#]+(?:\s*\.\s*[\w$#]+)*|\S""", re.S)
+_ID_COLUMN = re.compile(r"(?i)(?:\w+\.)*(?:id|\w+_id|id_\w+|rownum|sysdate|systimestamp|level|null|\d+(?:\.\d+)?)$")
+# functions whose result holds no text a user typed; an escaped value; the generated link of a page
+_PLAIN_CALLS = frozenset({"to_char", "to_number", "count", "sum", "avg", "round", "trunc", "length", "row_number", "sys_guid",
+                          "apex_util.get_since"})
+_ESCAPED_CALL = re.compile(r"(?i)(?:\w+\.)?(?:apex_escape\.(?:html\w*|js_literal)|htf\.escape_sc|htf\.escape_url|sys\.htf\.escape_sc)$")
+_PASS_CALLS = frozenset({"nvl", "coalesce", "nvl2", "max", "min", "nullif", "greatest", "least", "apex_page.get_url", "apex_util.prepare_url",
+                         "lower", "upper", "trim"})
+
+
+def _sql_tokens(sql: str) -> list[str]:
+    return [t for t in _SQL_TOKEN.findall(sql) if not t.startswith(("--", "/*"))]
+
+
+def _split_top(toks: list, seps: tuple) -> list[list]:
+    out, cur, depth = [], [], 0
+    for t in toks:
+        depth += (t in ("(", "case") or t.lower() == "case") - (t == ")" or t.lower() == "end")
+        if depth == 0 and t.lower() in seps:
+            out.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    return out + [cur]
+
+
+def _column_source(sql: str, alias: str) -> list[str] | None:
+    """The tokens that make the column ``alias`` of the outermost SELECT, or None when they cannot be told (a `*`, a
+    UNION, a column of a subquery that only passes through)."""
+    toks = _sql_tokens(sql)
+    start, depth = None, 0
+    for k, t in enumerate(toks):
+        low = t.lower()
+        depth += (t == "(") - (t == ")")
+        if depth == 0 and low == "select" and start is None:
+            start = k + 1
+        elif depth == 0 and low in ("union", "minus", "intersect"):
+            return None
+    if start is None:
+        return None
+    end = next((k for k, t in _depth0(toks, start) if t.lower() == "from"), len(toks))
+    for item in _split_top(toks[start:end], (",",)):
+        if len(item) > 1 and item[-1].strip('"').upper() == alias.upper():
+            return item[:-2] if item[-2].lower() == "as" else item[:-1]
+    return None
+
+
+def _depth0(toks: list, start: int):
+    depth = 0
+    for k in range(start, len(toks)):
+        depth += (toks[k] == "(") - (toks[k] == ")")
+        if depth == 0:
+            yield k, toks[k]
+
+
+def _plain(toks: list) -> bool:
+    """Can this SQL expression carry no text a user typed? Literals, keys, numbers, dates and escaped values, joined
+    with || or chosen by CASE. Anything not recognised answers False."""
+    if not toks:
+        return False
+    low = [t.lower().replace(" ", "") for t in toks]
+    if low[0] == "case" and low[-1] == "end":
+        parts, cur, depth, keep = [], [], 0, False
+        for t, w in zip(toks[1:-1], low[1:-1]):
+            if depth == 0 and w in ("when", "then", "else"):
+                if keep:
+                    parts.append(cur)
+                cur, keep = [], w in ("then", "else")
+                continue
+            depth += (w in ("(", "case")) - (w in (")", "end"))
+            cur.append(t)
+        if keep:
+            parts.append(cur)
+        return bool(parts) and all(_plain(p) for p in parts)
+    joined = _split_top(toks, ("||",))
+    if len(joined) > 1:
+        return all(_plain(p) for p in joined)
+    if len(_split_top(toks, ("-", "*", "/"))) > 1:
+        return True                                      # arithmetic: a number or a date
+    if len(toks) == 1:
+        return low[0].startswith("'") or bool(_ID_COLUMN.match(low[0]))
+    if low[0] == "(" and low[-1] == ")":
+        inner = toks[1:-1]
+        if low[1] != "select":
+            return _plain(inner)
+        end = next((k for k, t in _depth0(inner, 0) if t.lower() == "from"), None)
+        return end is not None and _plain(inner[1:end])
+    if low[1] == "(" and low[-1] == ")" and _closes(low, 1) == len(low) - 1:
+        if low[0] in _PLAIN_CALLS or _ESCAPED_CALL.match(low[0]):
+            return True
+        args = _split_top(toks[2:-1], (",",))
+        if low[0] == "decode" and len(args) > 2:         # decode(value, match, result, match, result, …, otherwise)
+            return all(_plain(a) for k, a in enumerate(args) if k and (k % 2 == 0 or k == len(args) - 1))
+        if low[0] in _PASS_CALLS or low[0].split(".")[-1] in ("get_url", "prepare_url") and "apex" in low[0]:
+            return all(_plain(_named(a)) for a in args)
+    return False
+
+
+def _closes(low: list, k: int) -> int:
+    depth = 0
+    for j in range(k, len(low)):
+        depth += (low[j] == "(") - (low[j] == ")")
+        if depth == 0:
+            return j
+    return -1
+
+
+def _named(arg: list) -> list:
+    return arg[2:] if len(arg) > 2 and arg[1] == "=>" else arg
+
+
+def _built_column(sql: str, alias: str) -> str:
+    """How the query makes a column that is written without escaping: "plain" (nothing a user typed can be in it),
+    "field" (an APEX_ITEM form field: it must stay unescaped, and its value is what has to be escaped) or ""."""
+    toks = _column_source(sql, alias) if sql and alias else None
+    if not toks:
+        return ""
+    if _plain(toks):
+        return "plain"
+    low = [t.lower().replace(" ", "") for t in toks]
+    if low[0].split(".")[-2:-1] == ["apex_item"] and len(low) > 2 and low[1] == "(" and _closes(low, 1) == len(low) - 1:
+        return "plain" if all(_plain(_named(a)) for a in _split_top(toks[2:-1], (",",))) else "field"
+    return ""
+
+
+_FIELD_ADVICE = ("هذا العمود حقل APEX_ITEM: لا تُعد تفعيل التهريب للعمود وإلا ظهر الحقل نصًا. هرّب القيمة داخل الاستدعاء: "
+                 "apex_escape.html_attribute(...).")
+
+
 def _strip_comments(code: str) -> str:
     return re.sub(r"--[^\n]*|/\*.*?\*/", " ", code, flags=re.S).strip()
 
@@ -843,7 +973,8 @@ def _in_line_comment(before: str) -> bool:
     return "--" in re.sub(r"'[^']*'", "", before)
 
 
-def _subst_findings(block: Block, rel: str) -> list[Finding]:
+def _subst_findings(block: Block, rel: str, plain=lambda item: False) -> list[Finding]:
+    """``plain(item)``: the substituted name is a column of the same report that carries no text a user typed."""
     out = []
     for k, ln in enumerate(block.code.split("\n")):
         for m in _SUBST.finditer(ln):
@@ -864,7 +995,7 @@ def _subst_findings(block: Block, rel: str) -> list[Finding]:
                                     f"سلسلة استبدال &{item}. داخل JavaScript دون مرشّح !JS", rel, line, ln,
                                     f"استخدم &{item}!JS. أو اقرأ القيمة بـ apex.item('{item}').getValue() بدل الاستبدال النصي.",
                                     "CWE-79", block.label))
-            elif block.kind == "html" and flt == "RAW":
+            elif block.kind == "html" and flt == "RAW" and not plain(item):
                 out.append(_finding("APX003", "medium", f"Unescaped substitution &{item}!RAW. in HTML",
                                     f"استبدال غير مُهرَّب &{item}!RAW. في HTML", rel, line, ln,
                                     "أزل !RAW (الافتراضي يهرّب HTML) أو هرّب القيمة قبل تخزينها في العنصر.", "CWE-79", block.label))
@@ -908,6 +1039,7 @@ def extract_full(text: str, rel: str, app_facts=None) -> tuple[list[Block], list
     region_tables: dict = {}         # region id (raw) -> table, for form regions
     form_tables: dict = {}           # page -> table of a legacy automatic row processing (DML) process
     form_items: list = []            # (page, item, column, region id raw, line, label)
+    region_sql = ""                  # the query of the last region: the columns that follow it are its own
     checks = _ConfigChecks(rel, lines)
     if app_facts:                    # an export split into files: the application's own file says these
         checks.app_scheme = app_facts["restricted"]
@@ -1049,15 +1181,27 @@ def extract_full(text: str, rel: str, app_facts=None) -> tuple[list[Block], list
             stype = decoded.get("p_source_type", (None, 0, ""))[2]
             col = decoded.get("p_source", (None,))[0]
             # a Display Only item is never typed in: APEX rejects a submitted value that differs from the one it wrote
-            if col and "DISPLAY_ONLY" not in decoded.get("p_display_as", (None, 0, ""))[2] and \
+            # a protected hidden item keeps the value the page gave it: a visitor cannot write to the column through it
+            hidden = decoded.get("p_display_as", (None, 0, ""))[2] == "NATIVE_HIDDEN" and \
+                (decoded.get("p_attribute_01", (None,))[0] or "Y").strip().upper() != "N"
+            if col and not hidden and "DISPLAY_ONLY" not in decoded.get("p_display_as", (None, 0, ""))[2] and \
                     ("REGION_SOURCE_COLUMN" in stype or "DB_COLUMN" in stype) and re.fullmatch(r"[A-Za-z][\w$#]*", col.strip()):
                 form_items.append((pg, name, col.strip().upper(), decoded.get("p_item_source_plug_id", (None, 0, ""))[2],
                                    decoded.get("p_source", (None, 0))[1], label))
+        if fname in ("create_page_plug", "create_report_region", "create_worksheet_region"):
+            region_sql = next((v[0] for v in (decoded.get(p) for p in ("p_query_text", "p_plug_source", "p_source", "p_query", "p_sql_query"))
+                               if v and v[0] and re.search(r"(?i)\bselect\b", v[0])), "")
+        built = column = ""
+        if fname in ("create_report_columns", "create_worksheet_column", "create_region_column"):
+            column = next((v[0].strip() for v in (decoded.get(p) for p in (
+                "p_column_alias", "p_db_column_name", "p_source_expression", "p_name")) if v and v[0]), "")
+            built = _built_column(region_sql, column)
         # disabled output escaping
         for p, (val, ln, rv) in decoded.items():
-            if (p, rv.strip()) in ESCAPE_OFF and _escape_matters(fname, decoded):
-                findings.append(_finding("APX004", "medium", "Output escaping disabled", "تهريب المخرجات معطّل (XSS محتمل)",
-                                         rel, ln, lines[ln - 1] if 0 < ln <= len(lines) else p,
+            if (p, rv.strip()) in ESCAPE_OFF and _escape_matters(fname, decoded) and built != "plain":
+                findings.append(_finding("APX004", "low" if built == "field" else "medium", "Output escaping disabled",
+                                         "تهريب المخرجات معطّل (XSS محتمل)", rel, ln, lines[ln - 1] if 0 < ln <= len(lines) else p,
+                                         _FIELD_ADVICE if built == "field" else
                                          "أعد تفعيل Escape special characters، أو هرّب القيمة بـ apex_escape.html في الاستعلام.", "CWE-79", label))
         # static JavaScript files (plug-ins, application / workspace / theme files)
         if fname in STATIC_FILE_CALLS and hexbuf:
@@ -1089,7 +1233,8 @@ def extract_full(text: str, rel: str, app_facts=None) -> tuple[list[Block], list
             unit = re.sub(r"\W", "_", f"apex_{'p' + str(pg) + '_' if pg else ''}{comp}_{seq}").lower()
             b = Block(kind, val, ln, label, unit, pg, own, fname)
             new_blocks.append(b)
-            findings.extend(_subst_findings(b, rel))
+            findings.extend(_subst_findings(b, rel, (lambda item, sql=region_sql, own=name, col=column: _built_column(
+                sql, col if item == own else item) == "plain") if column else (lambda item: False)))
         for b in new_blocks:
             pending.append((b, own, region, da, button))
         blocks.extend(new_blocks)

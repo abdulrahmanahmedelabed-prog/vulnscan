@@ -4966,6 +4966,8 @@ class Project:
                 return
             callee = callee or "include"
         rule, sev, title, title_ar, advice, cwe, label = si[:7]
+        if label == "log injection (console)" and "!" in path:
+            return                             # a script the export serves to the browser: its console is not a log
         label_ar = _sink_label_ar(label)       # Arabic text gets the Arabic sink label; to_en() restores the English
         source_label = self._label(origin)
         steps = list(_trail(origin))
@@ -6180,7 +6182,7 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
     _label_findings(authz, script_ranges)
     plsql_authz.apex_context(authz, apex_sites, apex_sec, authz_bodies, synonyms)
     findings.extend(authz)
-    return projects, _dedupe_export_forms(findings, export_of, shared_lines)
+    return projects, _merge_copies(_dedupe_export_forms(findings, export_of, shared_lines), texts)
 
 
 def _dedupe_export_forms(findings: list, export_of: dict, lines: dict | None = None) -> list:
@@ -6208,6 +6210,26 @@ def _dedupe_export_forms(findings: list, export_of: dict, lines: dict | None = N
             if app is None and len(sql_apps) == 1:
                 app = next(iter(sql_apps))
             if app is not None and (app, label, f.rule_id, _sink_key(f, lines)) in seen:
+                continue
+        out.append(f)
+    return out
+
+
+_SPLIT_EXPORT = re.compile(r"(?:^|/)(f\d+/application/.+)$")
+
+
+def _merge_copies(findings: list, texts: dict) -> list:
+    """A split export kept twice in one repository (`work/f100/…` beside `reference/f100/…`): what is found in a file
+    is not reported again in its identical copy. The finding that stays names the copies (extra["copies"])."""
+    first, out = {}, []
+    for f in findings:
+        m = _SPLIT_EXPORT.search(f.file)
+        if m and f.file in texts:
+            kept = first.setdefault((m.group(1), f.rule_id, f.line, f.snippet, texts[f.file]), f)
+            if kept.file != f.file:
+                kept.extra.setdefault("copies", [])
+                if f.file not in kept.extra["copies"]:
+                    kept.extra["copies"].append(f.file)
                 continue
         out.append(f)
     return out

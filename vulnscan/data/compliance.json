@@ -4225,10 +4225,6 @@
     "10.2.1": {
      "title": "Audit logs are enabled and active",
      "title_ar": "سجلات التدقيق مفعّلة وتعمل"
-    },
-    "10.3.2": {
-     "title": "Audit log files are protected from modification",
-     "title_ar": "حماية ملفات سجلات التدقيق من التعديل"
     }
    },
    "cwe": {},
@@ -4372,7 +4368,7 @@
      "6.2.3"
     ],
     "log-injection": [
-     "10.3.2",
+     "6.2.4-injection",
      "6.2.3"
     ],
     "error-handling": [
