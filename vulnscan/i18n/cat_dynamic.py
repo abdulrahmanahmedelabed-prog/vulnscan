@@ -175,6 +175,8 @@ PATTERNS: list[tuple[str, str]] = [
     # ---- source labels (extra.taint_source; also inside snippets and steps)
     (r"معامل نقطة الدخول (?P<param>[^\s؀-ۿ]+)", r"entry-point parameter \g<param>"),
     (rf"قيمة من (?P<name>{_ID})\(\)", r"value returned by \g<name>()"),
+    (r"أي زائر بلا تسجيل دخول يستطيع كتابة هذه القيمة من الصفحة العامة\. (?P<rest>.+)",
+     r"Anyone, without signing in, can write this value from a public page. \g<rest>"),
     # second-order (stored) sources: a column a user wrote earlier, read back elsewhere
     (rf"بيانات مخزّنة في (?P<col>{_COL}) \(كتبها مستخدم في (?P<loc>{_LOC})\)",
      r"stored data in \g<col> (written by a user at \g<loc>)"),

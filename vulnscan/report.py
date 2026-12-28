@@ -126,6 +126,11 @@ def _meta(target: str, files: int, notes: list[str]) -> dict:
             "notes": notes}
 
 
+def _tool_version() -> str:
+    from . import __version__
+    return __version__
+
+
 def _steps(f: Finding) -> list[dict]:
     return [st for st in (f.extra.get("path") or []) if isinstance(st, dict)]
 
@@ -295,14 +300,17 @@ def render_markdown(findings: list[Finding], target: str, files: int, notes: lis
 
 
 def render_json(findings: list[Finding], target: str, files: int, notes: list[str],
-                scanners: list[str] | None = None, web: dict | None = None) -> str:
-    """The JSON report. ``scanners`` (optional) names the analyses that ran (sast, secrets, deps, external); the
+                scanners: list[str] | None = None, web: dict | None = None, source: dict | None = None) -> str:
+    """The JSON report. ``source`` identifies the scanned files (:func:`vulnscan.clientreport.source_identity`), so a
+    later scan can tell a fix from a change in the analysis. ``scanners`` (optional) names the analyses that ran (sast, secrets, deps, external); the
     policy gate (``kashif policy check``) reads it to verify ``required_scanners``. ``web`` (a web scan) is written
     as the ``web`` key: grades, coverage, inventory, diff and the snapshot (:func:`web_section`)."""
     findings = sort_findings(findings)
     ensure_fingerprints(findings)
     web = web if _web_ok(web) else None
-    meta = {**_meta(target, files, notes), "notes_en": _notes_en(notes, web)}
+    meta = {**_meta(target, files, notes), "notes_en": _notes_en(notes, web), "tool_version": _tool_version()}
+    if source:
+        meta["source"] = source
     if scanners is not None:
         meta["scanners"] = sorted(set(scanners))
     doc = {**meta, "summary": summary_counts(findings), "findings": [f.to_dict() for f in findings]}

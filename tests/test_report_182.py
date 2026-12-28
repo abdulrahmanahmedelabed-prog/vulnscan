@@ -105,7 +105,10 @@ def test_identical_copies_of_an_export_are_reported_once(tmp_path):
     found = [f for f in scanner.scan_path(tmp_path)[0] if f.rule_id == "APX004"]
     assert len(found) == 1 and len(found[0].extra["copies"]) == 1
     other = tmp_path / "work" / "f1" / "application" / "pages" / "page_00007.sql"
-    other.write_text(text.replace("Orders", "Sales"), encoding="utf-8")
+    other.write_text(text.replace("Orders", "Sales"), encoding="utf-8")     # the same component, in a file that differs elsewhere
+    found = [f for f in scanner.scan_path(tmp_path)[0] if f.rule_id == "APX004"]
+    assert len(found) == 1 and len(found[0].extra["copies"]) == 1
+    other.write_text(text.replace("COL", "NAME"), encoding="utf-8")         # another component: both are reported
     assert len([f for f in scanner.scan_path(tmp_path)[0] if f.rule_id == "APX004"]) == 2
 
 

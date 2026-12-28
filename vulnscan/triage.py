@@ -199,6 +199,9 @@ STR = {
         "open": "Open", "confirmed": "Confirmed", "false_positive": "False positive",
         "accepted_risk": "Accepted risk", "fixed": "Fixed", "wont_fix": "Won't fix",
         "expired_flag": "risk acceptance expired", "regression_flag": "regression",
+        "e_sheet": "row {row}: {why}", "sheet_word": "unknown decision {value!r}; use confirmed, false positive, accepted risk, "
+                                                  "won't fix, fixed or open", "sheet_fp": "the fingerprint cell was changed",
+        "sheet_reason": "this decision needs a reason", "sheet_done": "{n} decisions recorded in {path}",
         "e_status": "unknown status {status!r}; use one of: {choices}",
         "e_justification": "status {status!r} needs a justification (--justification)",
         "e_author": "an author is required (--author or KASHIF_AUTHOR)",
@@ -254,6 +257,9 @@ STR = {
         "open": "مفتوحة", "confirmed": "مؤكَّدة", "false_positive": "إنذار كاذب",
         "accepted_risk": "خطر مقبول", "fixed": "أُصلحت", "wont_fix": "لن تُصلَح",
         "expired_flag": "انتهى قبول الخطر", "regression_flag": "ارتداد",
+        "e_sheet": "السطر {row}: {why}", "sheet_word": "قرار غير معروف {value!r}؛ المتاح: confirmed أو false positive أو accepted risk "
+                                                   "أو won't fix أو fixed أو open", "sheet_fp": "تغيّرت خانة fingerprint",
+        "sheet_reason": "هذا القرار يحتاج سببًا", "sheet_done": "سُجّلت قرارات عددها {n} في {path}",
         "e_status": "حالة غير معروفة {status!r}؛ المتاح: {choices}",
         "e_justification": "الحالة {status!r} تتطلب مبرّرًا (--justification)",
         "e_author": "اسم صاحب القرار مطلوب (--author أو KASHIF_AUTHOR)",
@@ -334,10 +340,12 @@ class TriageError(ValueError):
     def __init__(self, key: str, **params):
         self.key = key
         self.params = params
-        super().__init__(_t("en", key, **params))
+        super().__init__(self.message("en"))
 
     def message(self, lang: str = "en") -> str:
-        return _t(lang, self.key, **self.params)
+        # a parameter that is itself a message comes as (English, Arabic)
+        params = {k: v[lang == "ar"] if isinstance(v, tuple) else v for k, v in self.params.items()}
+        return _t(lang, self.key, **params)
 
 
 # --------------------------------------------------------------------------------------------- time helpers
@@ -1508,6 +1516,107 @@ def _read_report(path: str) -> list[dict]:
     return items
 
 
+SHEET_COLUMNS = ("decision", "reason", "expires", "severity", "issue", "where", "code", "file", "line", "rule", "fingerprint")
+# what a person types in the decision column, in English, Spanish and Arabic
+_SHEET_WORDS = {
+    "confirmed": ("confirmed", "yes", "y", "confirmado", "confirmada", "si", "sí", "مؤكد", "مؤكَّد", "نعم"),
+    "false_positive": ("false positive", "false_positive", "no", "n", "falso positivo", "إنذار كاذب", "لا"),
+    "accepted_risk": ("accepted risk", "accepted_risk", "risk accepted", "riesgo aceptado", "خطر مقبول"),
+    "wont_fix": ("won't fix", "wont fix", "wont_fix", "will not be fixed", "no se corrige", "لن يصلح", "لن يُصلح"),
+    "fixed": ("fixed", "corregido", "corregida", "أصلح", "أُصلح"),
+    "open": ("open", "abierto", "abierta", "مفتوح"),
+}
+
+
+def write_sheet(findings: list, triage: dict, lang: str = "en", now=None) -> str:
+    """A CSV with one row per finding, for a person to fill in (``decision`` and ``reason``) in a spreadsheet."""
+    import csv
+    import io
+    from .exporters import neutralise_cell
+    from .i18n import to_en
+    findings = [dict(f, extra=dict(f.get("extra") or {})) for f in findings]
+    apply(findings, triage, now, show=STATUSES)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(SHEET_COLUMNS)
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
+    ar = lang == "ar"
+    for f in sorted(findings, key=lambda f: (rank.get(f.get("severity"), 9), str(f.get("rule_id")), str(f.get("file")), f.get("line") or 0)):
+        t, extra = f["extra"]["triage"], f["extra"]
+        comp = extra.get("apex_component") if ar else extra.get("apex_component_en") or to_en(extra.get("apex_component") or "")
+        snippet = str((f.get("snippet") if ar else f.get("snippet_en") or f.get("snippet")) or "")
+        w.writerow([neutralise_cell(_one_line(v)) for v in (
+            "" if t["status"] == "open" else t["status"].replace("_", " "), t.get("justification", ""), t.get("expires", ""),
+            f.get("severity"), (f.get("title_ar") if ar else f.get("title")) or f.get("title"), comp or "",
+            re.sub(r"^\[[^\]]*\]\s*", "", snippet)[:200], f.get("file") if ar else to_en(str(f.get("file") or "")), f.get("line") or "", f.get("rule_id"), f.get("fingerprint"))])
+    return buf.getvalue()
+
+
+def read_sheet(path) -> list[dict]:
+    """The filled rows of a sheet: ``{"row", "fingerprint", "status", "justification", "expires", context}``. Every row is
+    checked before anything is recorded; TriageError names the first row that cannot be used."""
+    import csv
+    import io
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(MAX_REPORT_BYTES + 1)
+    except OSError as exc:
+        raise TriageError("e_report", path=str(path), why=exc.strerror or str(exc)) from None
+    if len(data) > MAX_REPORT_BYTES:
+        raise TriageError("e_report", path=str(path), why="too large")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:                               # Excel's plain "CSV" format
+        text = data.decode("cp1252", "replace")
+    first = text.split("\n", 1)[0]
+    delimiter = max(",;\t", key=first.count)                 # Excel writes ; where the comma is the decimal sign
+    reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
+    names = {str(n or "").strip().lower(): n for n in reader.fieldnames or []}
+    if not {"decision", "reason", "fingerprint"} <= set(names):
+        raise TriageError("e_report", path=str(path), why="the columns decision, reason and fingerprint are needed")
+    words = {w: status for status, ws in _SHEET_WORDS.items() for w in ws}
+    out = []
+    for n, raw in enumerate(reader, 2):
+        def cell(key, raw=raw):
+            value = str(raw.get(names.get(key, ""), "") or "").strip()
+            return value[1:] if re.match(r"'[=+\-@]", value) else value
+        said = cell("decision").lower()
+        if not said:
+            continue
+        status, fp = words.get(said), cell("fingerprint")
+        if status is None:
+            raise TriageError("e_sheet", row=n, why=_t_pair("sheet_word", value=_clean(said, 60)))
+        if not _KEY_RE.match(fp):
+            raise TriageError("e_sheet", row=n, why=_t_pair("sheet_fp"))
+        if status in JUSTIFICATION_REQUIRED and not cell("reason"):
+            raise TriageError("e_sheet", row=n, why=_t_pair("sheet_reason"))
+        out.append({"row": n, "fingerprint": fp, "status": status, "justification": cell("reason"),
+                    "expires": cell("expires") if status == "accepted_risk" else "",
+                    "finding": {"rule_id": cell("rule"), "file": cell("file"), "severity": cell("severity"), "title": cell("issue")}})
+    return out
+
+
+def apply_sheet(triage: dict, rows: list[dict], *, author: str, now=None) -> int:
+    """Record the decisions of :func:`read_sheet` that differ from the triage; returns how many."""
+    entries, n = triage.get("findings") or {}, 0
+    for r in rows:
+        old = entries.get(r["fingerprint"]) or {}
+        if (old.get("status", "open"), old.get("justification", ""), old.get("expires", "") or "") == \
+                (r["status"], _clean(r["justification"]), r["expires"]):
+            continue
+        try:
+            set_status(triage, r["fingerprint"], r["status"], author=author, justification=r["justification"],
+                       expires=r["expires"] or None, now=now, finding=r["finding"])
+        except TriageError as e:
+            raise TriageError("e_sheet", row=r["row"], why=(e.message("en"), e.message("ar"))) from None
+        n += 1
+    return n
+
+
+def _t_pair(key: str, **kw) -> tuple[str, str]:
+    return _t("en", key, **kw), _t("ar", key, **kw)
+
+
 def _parse_sla(text: str | None) -> dict | None:
     if not text:
         return None
@@ -1571,6 +1680,9 @@ _HELP = {
         "base": "the triage file of the target branch, e.g. from "
                 "'git show origin/main:.kashif/triage.json > base.json' (missing/empty = no triage yet)",
         "fail_change": "exit 1 when there is anything to review",
+        "sheet": "write the findings to a CSV file, to fill in the decisions in a spreadsheet",
+        "sheet_report": "Kashif JSON report", "sheet_out": "CSV file to write",
+        "import_sheet": "record the decisions of a filled-in CSV file", "sheet_in": "the filled-in CSV file",
         "merge": "merge two triage files (usable as a git merge driver)",
         "ours": "our version of the triage file",
         "theirs": "their version of the triage file",
@@ -1622,6 +1734,9 @@ _HELP = {
         "base": "ملف الفرز في الفرع الهدف، مثلًا من "
                 "'git show origin/main:.kashif/triage.json > base.json' (غيابه أو فراغه = لا فرز بعد)",
         "fail_change": "أعد رمز خروج 1 إذا وُجد ما يحتاج مراجعة",
+        "sheet": "اكتب النتائج في ملف CSV لتعبئة القرارات في برنامج جداول",
+        "sheet_report": "تقرير JSON من كاشِف", "sheet_out": "ملف CSV المراد كتابته",
+        "import_sheet": "سجّل قرارات ملف CSV بعد تعبئته", "sheet_in": "ملف CSV بعد تعبئته",
         "merge": "ادمج ملفَّي فرز (يصلح مشغّلَ دمج لـ git)",
         "ours": "نسختنا من ملف الفرز",
         "theirs": "نسختهم من ملف الفرز",
@@ -1701,6 +1816,13 @@ def _parser(lang: str = "en") -> argparse.ArgumentParser:
     c = command("diff", "diff")
     c.add_argument("base", help=h("base"))
     c.add_argument("--fail-on-change", action="store_true", help=h("fail_change"))
+
+    c = command("sheet", "sheet")
+    c.add_argument("report", metavar="REPORT.json", help=h("sheet_report"))
+    c.add_argument("--output", "-o", required=True, metavar="FILE.csv", help=h("sheet_out"))
+
+    c = command("import-sheet", "import_sheet")
+    c.add_argument("sheet", metavar="FILE.csv", help=h("sheet_in"))
 
     c = command("merge", "merge")
     c.add_argument("ours", help=h("ours"))
@@ -1925,6 +2047,22 @@ def _run(args, lang: str) -> int:
                       file=_one_line(c["file"]) or "-", kind=c["kind"], old=c["from"], new=c["to"] or "-",
                       author=_one_line(c["author"]) or "-") for c in changes])
         return 1 if args.fail_on_change and changes else 0
+
+    if cmd == "sheet":
+        findings = _read_report(args.report)
+        text = write_sheet(findings, load_file(), lang, now)
+        try:                                                   # a BOM, so that Excel reads the file as UTF-8
+            pathlib.Path(args.output).write_text("\ufeff" + text, encoding="utf-8", newline="")
+        except OSError as exc:
+            raise TriageError("e_report", path=args.output, why=exc.strerror or str(exc)) from None
+        emit({"rows": len(findings), "path": args.output}, [f"{args.output}: {len(findings)}"])
+        return 0
+
+    if cmd == "import-sheet":
+        rows, who, done = read_sheet(args.sheet), author(), []
+        update(path, lambda triage: done.append(apply_sheet(triage, rows, author=who, now=now)))
+        emit({"recorded": done[0], "path": str(path)}, [_t(lang, "sheet_done", n=done[0], path=path)])
+        return 0
 
     if cmd == "merge":
         base = load(args.base) if args.base else None

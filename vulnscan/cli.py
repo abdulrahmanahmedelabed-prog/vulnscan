@@ -1130,6 +1130,15 @@ class _OutputError(Exception):
     """A report file could not be written (missing folder, permissions): exit 2 with a message, no traceback."""
 
 
+def _source_identity(args, findings) -> dict | None:
+    """What was scanned (number of files and one digest), for the JSON report; None when it cannot be read."""
+    from .clientreport import source_identity
+    try:
+        return source_identity(args.target, args.exclude, findings) or None
+    except (OSError, ValueError):
+        return None
+
+
 def _write_file(dest: str, text: str, newline: str | None = None) -> None:
     try:
         with open(dest, "w", encoding="utf-8", newline=newline) as fh:
@@ -1423,7 +1432,8 @@ def _scan_main(argv: list[str], lang: str) -> int:
              and not os.environ.get("NO_COLOR"))      # presentation only: never inside a file or a pipe
     renderers = {"console": lambda: render_console(findings, target, files, notes, color=color, lang=lang, web=web),
                  "markdown": lambda: render_markdown(findings, target, files, notes, lang=lang, web=web),
-                 "json": lambda: render_json(findings, target, files, notes, scanners=scanners, web=web),
+                 "json": lambda: render_json(findings, target, files, notes, scanners=scanners, web=web,
+                                             source=None if is_web else _source_identity(args, findings)),
                  "html": lambda: render_html(findings, target, files, notes, lang=lang, web=web),
                  "sarif": lambda: render_sarif(findings, target, files, notes, lang=lang, suppressed=hidden, web=web)}
     machine_stdout = False

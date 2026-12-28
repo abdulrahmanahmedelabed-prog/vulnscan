@@ -65,8 +65,13 @@ from a **local web UI** in English and Arabic.
   GitHub Code Scanning and the VS Code SARIF viewer), with stable fingerprints; plus DefectDojo, SonarQube,
   GitLab SAST, Code Climate, JUnit XML, CSV, Jira, GitHub Issues, AWS Security Hub (ASFF) and OCSF.
 
-## What's new in 1.8
+## What's new in 1.9
 
+- **What changed since the last scan (Pro)** — `--before` lists what was fixed, what is still open and what is new, with totals that
+  add up. A finding counts as fixed only when the code involved changed.
+- **A short report for your client (Pro)** — `--client`: your name and logo, plain language, in English, Arabic or Spanish.
+- **Decisions in a spreadsheet (free)** — `kashif triage sheet` and `import-sheet`. Reports list each decision with its reason and author.
+- **Before that, in 1.8:**
 - **APEXlang (`.apx`)** — the source format of APEX 26.1 is analysed like SQL exports: code, data flow, settings.
 - **Settings of modern exports** — Kashif skipped the application settings of exports made since APEX 22, read one page
   protection code backwards and did not read the named attributes of APEX 24.2. All three are fixed, so a new scan can
@@ -225,6 +230,8 @@ kashif compliance report.json -f html -o audit.html
 kashif history . --max-commits 500                  # secrets in git history (alias: secrets-history)
 kashif triage set <fingerprint> false_positive -j "the value is a constant"
 kashif triage list
+kashif triage sheet report.json -o review.csv       # fill in the decisions in a spreadsheet, then:
+kashif triage import-sheet review.csv
 kashif policy init --preset startup                 # writes kashif.yml
 kashif policy check report.json
 kashif surface . -f openapi -o surface.json         # attack-surface map
@@ -277,7 +284,7 @@ path. Fingerprints are stable across line shifts and reformatting, so alerts are
 
 ### Pull-request review comments, GitLab, pre-commit
 
-- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.8.2`): scans the pull request, uploads SARIF and
+- **GitHub Action** (`uses: abdulrahmanahmedelabed-prog/vulnscan@v1.9.0`): scans the pull request, uploads SARIF and
   posts one review with inline comments on the changed lines only (rule, severity, remediation, data-flow path),
   plus a summary comment that is updated, not duplicated, on every push.
 - **Diff-aware scanning** anywhere: `kashif . --diff-base origin/main` reports only what the branch introduces
@@ -610,9 +617,16 @@ also carries a standard PDF signature, so PDF readers show whether it has change
 issued the certificate, and the signing time is the clock of your machine. Checking a
 signature is free and needs no license, so anyone you hand the report to can run `kashif verify-report`.
 
+With Kashif Pro 1.2, `--client` writes a short report for a client instead, in English, Arabic or Spanish, with your company
+name and logo. It shows the findings a reviewer confirmed and says how many nobody has reviewed. `--before` compares it with an
+earlier scan; a finding counts as fixed only when the code involved changed. `--triage` lists the decisions with their reason,
+author and date. `--intro` and `--scope` add your own text, and `--final` refuses to write the report while a finding has no decision.
+
 ```bash
 kashif . --audit-report audit.pdf --lang ar            # scan and write the signed PDF
 kashif compliance report.json -o audit.pdf             # from a saved JSON report
+kashif compliance after.json -o client.pdf --client --lang es --before before.json \
+  --triage .kashif/triage.json --company "My Company" --logo logo.png --final
 kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # free: unchanged since signing, and by that key
 ```
 
@@ -657,8 +671,13 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 تشفير ضعيف وتعطيل TLS، إعدادات خطرة (debug، CORS، 0.0.0.0)، أمان الموبايل، أمان الحاويات و CI،
 سلامة الذاكرة في C، تسجيل بيانات حساسة، وملفات لا يجوز شحنها (.env، مفاتيح SSH، قواعد بيانات).
 
-### الجديد في 1.8
+### الجديد في 1.9
 
+- **ما الذي تغيّر منذ الفحص السابق (Pro):** يذكر `--before` ما أُصلح وما بقي مفتوحًا وما استجدّ، بأعداد متطابقة. ولا تُحسب نتيجة «أُصلحت» إلا
+  إذا تغيّر الكود المعني.
+- **تقرير قصير لعميلك (Pro):** `--client`: باسمك وشعارك وبلغة بسيطة، بالعربية أو الإنجليزية أو الإسبانية.
+- **القرارات في برنامج جداول (مجاني):** `kashif triage sheet` و`import-sheet`. ويذكر التقرير كل قرار مع سببه وصاحبه.
+- **وقبل ذلك في 1.8:**
 - **APEXlang ‏(`.apx`):** تُحلَّل الصيغة المصدرية في APEX 26.1 كتصديرات SQL: الكود وتدفق البيانات والإعدادات.
 - **إعدادات التصديرات الحديثة:** كان البرنامج يتجاهل إعدادات التطبيق في التصديرات منذ APEX 22، ويقرأ أحد رموز حماية الصفحة
   معكوسًا، ولا يقرأ الخصائص المسمّاة في APEX 24.2. أُصلحت الثلاث، فقد يُظهر الفحص الجديد نتائج فاتت 1.7.
@@ -1481,8 +1500,14 @@ kashif license remove
 قارئات PDF هل تغيّر. وتذكر أن الموقّع غير معروف لأن الشهادة غير صادرة عن جهة تصديق، ووقت التوقيع من ساعة جهازك. وتظهر بصمته على الغلاف.
 والتحقق من التوقيع مجاني ولا يحتاج ترخيصًا، فيستطيع كل من تسلّمه التقرير أن يشغّل `kashif verify-report`.
 
+ومع Kashif Pro 1.2 يكتب `--client` تقريرًا قصيرًا للعميل بالعربية أو الإنجليزية أو الإسبانية باسم شركتك وشعارها. يعرض النتائج التي أكّدها
+مراجِع ويذكر عدد ما لم يُراجع بعد. ويقارنه `--before` بفحص سابق، ولا تُحسب نتيجة «أُصلحت» إلا إذا تغيّر الكود المعني. ويذكر `--triage` القرارات
+مع أسبابها وأصحابها وتواريخها. ويضيف `--intro` و`--scope` نصّك أنت، ولا يكتب `--final` التقرير ما دامت نتيجة بلا قرار.
+
 ```bash
 kashif . --audit-report audit.pdf --lang ar            # الفحص وكتابة تقرير PDF الموقَّع
 kashif compliance report.json -o audit.pdf             # من تقرير JSON محفوظ
+kashif compliance after.json -o client.pdf --client --lang es --before before.json \
+  --triage .kashif/triage.json --company "My Company" --logo logo.png --final
 kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # مجاني: لم يتغيّر منذ توقيعه، وبذلك المفتاح
 ```

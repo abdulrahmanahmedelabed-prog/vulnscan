@@ -6182,7 +6182,10 @@ def _analyze_plsql(files: dict[str, str], models_dirs) -> tuple[list, list]:
     _label_findings(authz, script_ranges)
     plsql_authz.apex_context(authz, apex_sites, apex_sec, authz_bodies, synonyms)
     findings.extend(authz)
-    return projects, _merge_copies(_dedupe_export_forms(findings, export_of, shared_lines), texts)
+    findings = _merge_copies(_dedupe_export_forms(findings, export_of, shared_lines), texts)
+    _name_public_writers(findings, texts)
+    _lower_unused_items(findings, texts)
+    return projects, findings
 
 
 def _dedupe_export_forms(findings: list, export_of: dict, lines: dict | None = None) -> list:
@@ -6215,17 +6218,22 @@ def _dedupe_export_forms(findings: list, export_of: dict, lines: dict | None = N
     return out
 
 
-_SPLIT_EXPORT = re.compile(r"(?:^|/)(f\d+/application/.+)$")
+_APP_PAGE = re.compile(r"(?:^|/)(f\d+)/(?:.*/)?(page_\d{5})[^/]*\.sql$|(?:^|/)(f\d+)/(application/.+)$")
 
 
 def _merge_copies(findings: list, texts: dict) -> list:
-    """A split export kept twice in one repository (`work/f100/…` beside `reference/f100/…`): what is found in a file
-    is not reported again in its identical copy. The finding that stays names the copies (extra["copies"])."""
+    """A split export kept twice in one repository (`work/f100/…` beside `reference/f100/…`, or a page saved beside the
+    export before an edit): what is found in one component is not reported again in its copy, when the rule, the
+    severity, the component and the code are the same. The finding that stays names the copies (extra["copies"])."""
     first, out = {}, []
     for f in findings:
-        m = _SPLIT_EXPORT.search(f.file)
+        m = _APP_PAGE.search(f.file)
         if m and f.file in texts:
-            kept = first.setdefault((m.group(1), f.rule_id, f.line, f.snippet, texts[f.file]), f)
+            where = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            label = f.extra.get("apex_component") or ""
+            same = "" if label else (f.line, texts[f.file])          # without a component: only an identical file
+            code = [st.get("text") for st in f.extra.get("path") or [] if isinstance(st, dict)]
+            kept = first.setdefault((*where, f.rule_id, f.severity, label, f.snippet, str(code), same), f)
             if kept.file != f.file:
                 kept.extra.setdefault("copies", [])
                 if f.file not in kept.extra["copies"]:
@@ -6233,6 +6241,53 @@ def _merge_copies(findings: list, texts: dict) -> list:
                 continue
         out.append(f)
     return out
+
+
+def _lower_unused_items(findings: list, texts: dict) -> None:
+    """APX019 on a hidden item that has no source and whose name appears nowhere but in its own definition: nobody reads
+    the value, so changing it does nothing. Copies of one page count as one definition."""
+    items = [f for f in findings if f.rule_id == "APX019" and f.extra.get("item")]
+    if not items:
+        return
+    wanted = {str(f.extra["item"]).upper(): 0 for f in items}
+    word = re.compile(r"[A-Za-z][\w$]*")
+    own = re.compile(r"\bp_name\s*=>\s*'([^'\n]+)'", re.I)
+    for text in texts.values():
+        if isinstance(text, str):
+            for m in word.finditer(own.sub("", text)):
+                name = m.group().upper()
+                if name in wanted:
+                    wanted[name] += 1
+    from .apex_export import UNUSED_ITEM_ADVICE
+    for f in items:
+        if not wanted[str(f.extra.pop("item")).upper()]:
+            f.severity, f.advice = "info", UNUSED_ITEM_ADVICE
+            f.extra["variant"] = "unused"
+
+
+_WRITTEN_AT = re.compile(r"\((?:كتبها|كتبه|يكتبها|يكتبه|written by)[^()]*?([^\s()]+\.\w+):(\d+)\)")
+_CREATE_PAGE = re.compile(r"\bcreate_page\s*\((.*?)\n\);", re.I | re.S)
+
+
+def _name_public_writers(findings: list, texts: dict) -> None:
+    """Stored XSS whose value is saved by a public page of an APEX export: say that no account is needed."""
+    for f in findings:
+        if f.rule_id != "DF024":
+            continue
+        for st in f.extra.get("path") or []:
+            m = _WRITTEN_AT.search(str(st.get("text") or "")) if isinstance(st, dict) else None
+            text = texts.get(m.group(1)) if m else None
+            if not isinstance(text, str):
+                continue
+            head = "\n".join(text.split("\n")[:int(m.group(2))])
+            page = None
+            for page in _CREATE_PAGE.finditer(head):
+                pass
+            if page and re.search(r"p_page_is_public_y_n\s*=>\s*'Y'", page.group(1), re.I):
+                f.extra["variant"] = "public"
+                f.extra["public_writer"] = f"{m.group(1)}:{m.group(2)}"
+                f.advice = "أي زائر بلا تسجيل دخول يستطيع كتابة هذه القيمة من الصفحة العامة. " + f.advice
+                break
 
 
 _CONFIG_RULES_DEDUPE = {f"APX0{n:02d}" for n in range(6, 24)}

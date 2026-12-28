@@ -212,6 +212,10 @@ STR = {
         "more": "+{n} more", "masked": "secret values masked", "truncated": "[truncated]",
         "cli_too_big": "input is larger than {mb} MB",
         "cli_wrote": "wrote {path}",
+        "cli_client_pdf": "--client, --before, --triage, --logo and --company need a PDF report: -o report.pdf",
+        "cli_final": "no report written: {n} findings have no decision yet (see: kashif triage sheet)",
+        "cli_final_none": "--final needs the decisions: --triage FILE",
+        "cli_client_es": "--lang es needs --client: the auditor report is in English or Arabic",
         "cli_pdf_out": "a PDF report needs an output file: -o report.pdf", "cli_no_input": "input not found: {path}",
         "cli_bad_fw": "unknown framework: {name} (use --list-frameworks)",
         "cli_bad_json": "cannot read findings from {path}: {err}",
@@ -283,7 +287,11 @@ STR = {
         "footer": "أنتجه كاشِف {v}. دليل يدعم التقييم، وليس شهادة.",
         "more": "+{n} أخرى", "masked": "القيم السرية محجوبة", "truncated": "[مقتطع]",
         "cli_too_big": "المُدخل أكبر من {mb} ميغابايت",
-        "cli_wrote": "كُتب {path}", "cli_pdf_out": "تقرير PDF يحتاج ملف إخراج: -o report.pdf", "cli_no_input": "المُدخل غير موجود: {path}",
+        "cli_wrote": "كُتب {path}", "cli_client_pdf": "الخيارات ‎--client و‎--before و‎--triage و‎--logo و‎--company تحتاج تقرير PDF: -o report.pdf",
+        "cli_final": "لم يُكتب التقرير: بقيت نتائج بلا قرار وعددها {n} (انظر: kashif triage sheet)",
+        "cli_final_none": "الخيار ‎--final يحتاج القرارات: ‎--triage FILE",
+        "cli_client_es": "اللغة es تحتاج الخيار ‎--client: تقرير المدقق بالإنجليزية أو العربية",
+        "cli_pdf_out": "تقرير PDF يحتاج ملف إخراج: -o report.pdf", "cli_no_input": "المُدخل غير موجود: {path}",
         "cli_bad_fw": "إطار عمل غير معروف: {name} (استخدم --list-frameworks)",
         "cli_bad_json": "تعذّرت قراءة النتائج من {path}: {err}",
         "cli_gate": "بوابة الامتثال: في {fw} نتائج بخطورة {sev} أو أعلى",
@@ -1045,27 +1053,43 @@ def _document(items, fids: list[str], m: dict, lang: str, fail_on: str) -> dict:
     return out
 
 
+def _tooling(f) -> bool:
+    from .scanner import path_kind
+    return path_kind(str(_as_dict(f).get("file") or "")) == "tooling"
+
+
 def report_document(findings, meta: dict | None = None, lang: str = "en", frameworks=None, fail_on: str = "medium",
-                    source_root=None, mask_secrets: bool = True) -> dict:
-    """Everything a report renderer needs, as plain data: the :func:`render_json` document plus ``lang``, the
+                    source_root=None, mask_secrets: bool = True, client: dict | None = None) -> dict:
+    """``client``: the options of a client report (see :func:`client_section`). Everything a report renderer needs, as plain data: the :func:`render_json` document plus ``lang``, the
     report strings (``STR[lang]``), project and assessor, the framework short names, and for every finding its
     evidence (code lines or snippet, with secrets masked as in :func:`render_html`), data-flow steps, untrusted
     source and remediation. The input to Kashif Pro renderers (``kashif_pro.render_pdf``), so they never
     read findings, source files or mapping data themselves."""
     lang = _lang(lang)
     fail_on = fail_on if fail_on in _RANK else "medium"
-    items = _prepare(findings)
+    findings = list(findings or [])
+    kept = [f for f in findings if not _tooling(f)]
+    section = None
+    if client:
+        kept, section = client_section(kept, client, lang)
+    m = _meta(meta, kept)
+    if len(kept) != len(findings) and not client:
+        n, english = len(findings) - len(kept), _notes(m, "en")
+        m["notes"] = [*m["notes"], f"تُركت {n} من نتائج مجلدات مساعدي البرمجة (مثل .claude) خارج التقرير: ليست جزءًا من التطبيق."]
+        m["notes_en"] = [*english, f"{n} findings in the folders of coding assistants (such as .claude) are left out: they are not part of the application."]
+    items = _prepare(kept)
     fids = _frameworks(frameworks)
-    m = _meta(meta, items)
     doc = _document(items, fids, m, lang, fail_on)
+    if section is not None:
+        doc["client"] = section
+    src_id = m.get("source") if isinstance(m.get("source"), dict) else {}
+    doc["scope"]["source"] = {"files": _int(src_id.get("files")), "sha256": str(src_id.get("sha256") or "")[:64]}
     data = load_data()
     doc["lang"] = lang
     doc["strings"] = dict(STR[lang])
     doc["scope"].update({"project": str(m.get("project") or ""), "assessor": str(m.get("assessor") or ""),
                          "report_date": m["report_generated_at"]})
     doc["framework_short"] = {fid: data["frameworks"][fid].get("short", fid) for fid in fids}
-    from .apex_export import APEX_RULES
-    apex_rules = {r["id"]: r for r in APEX_RULES}
     for f, out in zip(items, doc["findings"]):
         mask = mask_secrets and bool(_SECRET_CATEGORIES.intersection(categories(f)))
         hide = _mask_secrets if mask else (lambda t: t)
@@ -1073,6 +1097,9 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
         out["title"] = _clip(out["title"], _MAX_TITLE, lang)
         out["cwe_names"] = {n: data["cwe_names"].get(n, "") for n in cwe_ids(f)}
         out["code"] = [{"line": n, "text": hide(t), "hit": n == f["line"]} for n, t in ctx]
+        file, line = _written_at(f, source_root)                    # the line to change, when it is not the line reported
+        near = _code_context(source_root, file, line) if file and (file, line) != (str(f.get("file") or ""), f["line"]) else []
+        out["written_at"] = {"file": file, "line": line, "code": [{"line": n, "text": hide(t), "hit": n == line} for n, t in near]} if near else None
         out["snippet"] = "" if ctx else hide(_clip(_f_text(f, "snippet", lang), _MAX_SNIPPET, lang))
         out["masked"] = mask
         src = f["extra"].get("taint_source") if lang == "ar" else (
@@ -1084,19 +1111,111 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
         out["component"] = (comp if lang == "ar" else str(f["extra"].get("apex_component_en") or _to_en(comp)))[:_MAX_TITLE]
         if lang != "ar" and "!" in str(out["file"]):               # `f100.sql!ملف إضافة/x.js`: a file inside the export
             out["file"] = _to_en(out["file"])
-        rule = apex_rules.get(out.get("rule_id", ""))
-        out["rule_title"] = _clip((rule.get("title_ar") if lang == "ar" else rule.get("title")).replace("&ITEM. ", "") if rule else out["title"],
-                                  _MAX_TITLE, lang)
+        out["rule_title"] = _title_of(f, lang)
+        out["status"] = str((f["extra"].get("triage") or {}).get("status") or "")
+        out["note"] = _clip((f["extra"].get("triage") or {}).get("justification") or "", 1000, lang)
+        out["variant"] = str(f["extra"].get("variant") or "")[:40]
+        out["copies"] = [str(c)[:_MAX_TITLE] for c in f["extra"].get("copies") or []][:20]
     return doc
 
 
+def _title_of(f: dict, lang: str) -> str:
+    from .apex_export import APEX_RULES
+    rule = next((r for r in APEX_RULES if r["id"] == f.get("rule_id")), None)
+    text = (rule.get("title_ar") if lang == "ar" else rule.get("title")).replace("&ITEM. ", "") if rule else _f_title(f, lang)
+    return _clip(text, _MAX_TITLE, lang)
+
+
+MAX_CLIENT_TEXT = 6000
+
+
+def _written_at(f: dict, root) -> tuple[str, int]:
+    """Where the unescaped value enters the HTML, for a finding reported at the place that prints the result: the line that
+    names the value, in the first statement that uses it after it was read. ("", 0) when no such line is found."""
+    path = f["extra"].get("path")
+    if str(f.get("cwe") or "") != "CWE-79" or not isinstance(path, list):
+        return "", 0
+    steps = [(re.match(r"([\w$.]+) = ", str(s.get("text") or "")), str(s.get("file") or ""), _int(s.get("line")))
+             for s in path if isinstance(s, dict)]
+    if len(steps) < 2 or not steps[0][0] or not steps[1][0]:
+        return "", 0
+    name, (_m, file, end) = steps[0][0].group(1), steps[1]
+    start = max(steps[0][2] + 1, end - 40) if steps[0][1] == file else end - 40
+    use = re.compile(r"(?<![\w$.])" + re.escape(name) + r"(?![\w$])", re.I)
+    near = _code_context(root, file, end, 40)
+    return next(((file, n) for n, text in near if start <= n <= end and use.search(text) and ("||" in text or "htp." in text.lower())),
+                ("", 0))
+
+
+def _brief(f: dict, lang: str) -> dict:
+    """A finding in one line: for the comparison and the decisions of a client report."""
+    f = {**f, "extra": f.get("extra") if isinstance(f.get("extra"), dict) else {}}
+    comp = str(f["extra"].get("apex_component") or "")
+    t = f["extra"].get("triage") if isinstance(f["extra"].get("triage"), dict) else {}
+    return {"rule_id": str(f.get("rule_id") or ""), "variant": str(f["extra"].get("variant") or "")[:40], "severity": _sev(f), "title": _title_of(f, lang),
+            "component": (comp if lang == "ar" else str(f["extra"].get("apex_component_en") or _to_en(comp)))[:_MAX_TITLE],
+            "file": str(f.get("file") or "")[:_MAX_TITLE], "line": _int(f.get("line")),
+            **{k: _clip(t.get(k) or "", 1000, lang) for k in ("status", "justification", "author", "updated", "expires", "ticket",
+                                                       "severity_original", "severity_reason")}}
+
+
+def client_section(findings: list, options: dict, lang: str = "en") -> tuple[list, dict]:
+    """``(findings to show, section)`` for a client report. ``options``: ``style`` ("client": short, no control
+    matrices; "audit"), ``company``, ``logo`` (bytes), ``triage`` (a loaded triage file), ``before`` (a finding
+    list), ``before_meta``, ``after_meta``, ``source_root``.
+
+    A client report shows the findings a reviewer confirmed; when nobody confirmed any, it shows all and says so. The
+    number of findings nobody reviewed is always given."""
+    from . import clientreport as cr
+    style = "client" if options.get("style") == "client" else "audit"
+    logo = options.get("logo")
+    section = {"style": style, "company": str(options.get("company") or "")[:200], "logo": logo if isinstance(logo, bytes) else b"",
+               "decisions": None, "comparison": None, "reviewed_only": False, "not_reviewed": None,
+               "intro": _clip(options.get("intro") or "", MAX_CLIENT_TEXT, lang), "scope": _clip(options.get("scope") or "", MAX_CLIENT_TEXT, lang)}
+    triage = options.get("triage")
+    findings = [dict(d, extra=dict(d.get("extra") or {})) for d in map(_as_dict, findings)]
+    ignore: set = set()
+    shown = findings
+    if triage is not None:
+        by = cr.decisions(findings, triage)
+        ignore = cr.ignored_fingerprints(triage)
+        shown = by["confirmed"] + by["open"] + by["fixed"]
+        section["not_reviewed"] = _counts(by["open"] + by["fixed"])
+        if style == "client" and by["confirmed"]:
+            shown, section["reviewed_only"] = by["confirmed"], True
+        section["decisions"] = {k: [_brief(f, lang) for f in _prepare(by[k])]
+                                for k in ("confirmed", "accepted_risk", "wont_fix", "false_positive")}
+    if options.get("before") is not None:
+        def meta(key):
+            m = dict(options.get(key) or {})
+            return {**m, "tool_version": m.get("scanned_with") or ""}
+        before = [dict(_as_dict(f)) for f in options["before"] if isinstance(f, dict)]
+        before = [f for f in before if not _tooling(f)]
+        c = cr.compare(before, findings, meta("before_meta"), meta("after_meta"), options.get("source_root"), ignore)
+        for k in ("fixed", "removed", "analysis", "unknown", "new"):
+            c[k] = [_brief(f, lang) for f in _prepare(c[k])]
+        c["changed"] = [{**_brief(b, lang), "severity_before": _sev(a), "variant_before": _brief(a, lang)["variant"],
+                         "rule_before": str(a.get("rule_id") or "")} for a, b in c["changed"]]
+        c["remaining"] = len(c["remaining"])
+        section["comparison"] = c
+    return shown, section
+
+
 def render_pdf(findings, meta: dict | None = None, lang: str = "en", frameworks=None, fail_on: str = "medium",
-               source_root=None, mask_secrets: bool = True) -> bytes:
+               source_root=None, mask_secrets: bool = True, client: dict | None = None) -> bytes:
     """The signed PDF auditor report (a Kashif Pro feature). Raises :class:`vulnscan.pro.ProUnavailable` with
     the reason (no valid license, Kashif Pro not installed, incompatible version) when it cannot be made."""
     from . import pro
     module, lic = pro.load()
-    doc = report_document(findings, meta, lang, frameworks, fail_on, source_root, mask_secrets)
+    if client and "client-report" not in getattr(module, "FEATURES", ()):
+        version = getattr(module, "__version__", "?")
+        raise pro.ProUnavailable(
+            "incompatible", f"a client report needs Kashif Pro 1.2 or later (installed: {version})",
+            f"تقرير العميل يحتاج Kashif Pro 1.2 أو أحدث (المثبّت: {version})")
+    doc = report_document(findings, meta, "en" if lang == "es" else lang, frameworks, fail_on, source_root, mask_secrets,
+                          client)
+    if lang == "es":                             # the renderer translates: the engine speaks English and Arabic
+        doc["lang"] = "es"
     return module.render_pdf(doc, license=lic)
 
 
@@ -1720,7 +1839,10 @@ def load_findings(path: str | pathlib.Path) -> tuple[list[dict], dict]:
             doc = {"findings": doc}
         if isinstance(doc, dict) and isinstance(doc.get("findings"), list) \
                 and all(isinstance(f, dict) for f in doc["findings"]):
-            meta = {k: doc[k] for k in ("target", "files_scanned", "generated_at", "notes", "notes_en") if k in doc}
+            meta = {k: doc[k] for k in ("target", "files_scanned", "generated_at", "notes", "notes_en", "source")
+                    if k in doc}
+            if doc.get("tool_version"):
+                meta["scanned_with"] = str(doc["tool_version"])[:40]
             return doc["findings"], meta
         raise ValueError("no \"findings\" list and no SARIF \"runs\"")
     from .model import assign_fingerprints
@@ -1730,7 +1852,10 @@ def load_findings(path: str | pathlib.Path) -> tuple[list[dict], dict]:
     assign_fingerprints(found)
     meta = {"target": str(p), "files_scanned": files, "notes": notes,
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    return [f.to_dict() for f in found], meta
+    dicts = [f.to_dict() for f in found]
+    from .clientreport import source_identity
+    meta.update(scanned_with=_version(), source=source_identity(p, None, dicts))
+    return dicts, meta
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -1813,7 +1938,7 @@ _HELP = {
         "framework": "framework id or alias (repeatable or comma-separated; default: all). See --list-frameworks",
         "format": "output format (default: from -o, else html)",
         "output": "output file (default: standard output)",
-        "lang": "report language: en or ar (default: en)",
+        "lang": "report language: en or ar, or es with --client (default: en)",
         "fail_on": "exit 1 when a selected framework has a mapped finding of this severity or higher; "
                    "also the severity from which a control is shown with open findings (default there: medium)",
         "min_severity": "ignore findings below this severity",
@@ -1823,6 +1948,17 @@ _HELP = {
                         "(HTML report)",
         "project": "project name for the cover page",
         "assessor": "name of the person or team preparing the report, for the cover page",
+        "client": "write a short report for a client instead of the auditor report: confirmed findings, how to fix them, "
+                  "no control matrices (PDF, Kashif Pro)",
+        "before": "an earlier Kashif JSON report of the same application: show what was fixed, what remains and what is "
+                  "new (PDF, Kashif Pro)",
+        "triage": "triage file with the decisions of the reviewer (see: kashif triage); false positives are left out and "
+                  "listed with their reasons (PDF, Kashif Pro)",
+        "logo": "your logo for the cover page, PNG or JPEG (PDF, Kashif Pro)",
+        "intro": "your own introduction, shown first in the summary (a UTF-8 text file; PDF, Kashif Pro)",
+        "scope": "what you reviewed and how, in your own words (a UTF-8 text file; PDF, Kashif Pro)",
+        "final": "write no report while the triage file leaves a finding without a decision",
+        "company": "your company name for the cover page and the header (PDF, Kashif Pro)",
         "list": "list framework ids and exit",
         "coverage": "check that every CWE the engine emits is mapped",
     },
@@ -1834,7 +1970,7 @@ _HELP = {
                      "انظر --list-frameworks",
         "format": "صيغة الإخراج (الافتراضي: من امتداد ملف -o، وإلا html)",
         "output": "ملف الإخراج (الافتراضي: الخرج القياسي)",
-        "lang": "لغة التقرير: en أو ar (الافتراضي: en)",
+        "lang": "لغة التقرير: en أو ar، أو es مع --client (الافتراضي: en)",
         "fail_on": "أعد رمز خروج 1 إذا كان في أحد الأطر المختارة نتيجة مرتبطة بهذه الخطورة أو أعلى؛ "
                    "وهي أيضًا الخطورة التي يُعدّ الضابط منها «راسبًا» (الافتراضي هناك: medium)",
         "min_severity": "تجاهل النتائج الأدنى من هذه الخطورة",
@@ -1843,6 +1979,16 @@ _HELP = {
         "show_secrets": "لا تحجب النصوص والقيم في كود نتائج الأسرار المكتوبة في الكود (تقرير HTML)",
         "project": "اسم المشروع لصفحة الغلاف",
         "assessor": "اسم من يُعِدّ التقرير، شخصًا أو فريقًا، لصفحة الغلاف",
+        "client": "اكتب تقريرًا قصيرًا للعميل بدل تقرير المدقق: النتائج المؤكَّدة وكيف تُصلح، بلا مصفوفات ضوابط "
+                  "(PDF، ميزة Kashif Pro)",
+        "before": "تقرير JSON سابق للتطبيق نفسه: يبيّن ما أُصلح وما بقي وما استجدّ (PDF، ميزة Kashif Pro)",
+        "triage": "ملف الفرز الذي يحمل قرارات المراجِع (انظر: kashif triage)؛ تُستبعد الإنذارات الكاذبة وتُذكر مع أسبابها "
+                  "(PDF، ميزة Kashif Pro)",
+        "logo": "شعارك لصفحة الغلاف، PNG أو JPEG (PDF، ميزة Kashif Pro)",
+        "intro": "مقدمة تكتبها أنت، تظهر في أول الملخص (ملف نصي UTF-8؛ PDF، ميزة Kashif Pro)",
+        "scope": "ما راجعته وكيف، بكلماتك أنت (ملف نصي UTF-8؛ PDF، ميزة Kashif Pro)",
+        "final": "لا تكتب التقرير ما دام في ملف الفرز نتيجة بلا قرار",
+        "company": "اسم شركتك لصفحة الغلاف ورأس الصفحات (PDF، ميزة Kashif Pro)",
         "list": "اعرض معرّفات الأطر ثم اخرج",
         "coverage": "تحقّق من أن كل معرّف CWE يصدره المحرّك مربوط بضوابط",
     },
@@ -1860,13 +2006,21 @@ def _parser(lang: str = "en") -> argparse.ArgumentParser:
     ap.add_argument("--framework", "-F", action="append", default=[], metavar="ID", help=h("framework"))
     ap.add_argument("-f", "--format", choices=sorted([*_RENDER, "pdf"]), default=None, help=h("format"))
     ap.add_argument("-o", "--output", metavar="FILE", help=h("output"))
-    ap.add_argument("--lang", choices=("en", "ar", "both"), default="en", metavar="{en,ar}", help=h("lang"))
+    ap.add_argument("--lang", choices=("en", "ar", "es", "both"), default="en", metavar="{en,ar,es}", help=h("lang"))
     ap.add_argument("--fail-on", choices=SEVERITIES, default=None, help=h("fail_on"))
     ap.add_argument("--min-severity", choices=SEVERITIES, default="info", help=h("min_severity"))
     ap.add_argument("--source-root", metavar="DIR", help=h("source_root"))
     ap.add_argument("--show-secrets", action="store_true", help=h("show_secrets"))
     ap.add_argument("--project", help=h("project"))
     ap.add_argument("--assessor", help=h("assessor"))
+    ap.add_argument("--client", action="store_true", help=h("client"))
+    ap.add_argument("--before", metavar="REPORT.json", help=h("before"))
+    ap.add_argument("--triage", metavar="FILE", help=h("triage"))
+    ap.add_argument("--logo", metavar="IMAGE", help=h("logo"))
+    ap.add_argument("--company", help=h("company"))
+    ap.add_argument("--intro", metavar="FILE.txt", help=h("intro"))
+    ap.add_argument("--scope", metavar="FILE.txt", help=h("scope"))
+    ap.add_argument("--final", action="store_true", help=h("final"))
     ap.add_argument("--list-frameworks", action="store_true", help=h("list"))
     ap.add_argument("--check-coverage", action="store_true", help=h("coverage"))
     return ap
@@ -1902,6 +2056,39 @@ def _write_pdf(findings, kwargs: dict, output, lang: str) -> int:
         return 2
     print(_t(lang, "cli_wrote", path=output), file=sys.stderr)
     return 0
+
+
+def _client_options(args, after_meta: dict, source_root) -> dict:
+    """The ``client`` argument of :func:`report_document` from the command line; ValueError or OSError with the file
+    name when a file cannot be used."""
+    from . import clientreport, triage
+    out: dict = {"style": "client" if args.client else "audit", "company": args.company or "",
+                 "after_meta": after_meta, "source_root": source_root}
+    try:
+        name = args.logo
+        if name:
+            out["logo"] = clientreport.read_logo(name)
+        name = args.triage
+        if name:
+            if not pathlib.Path(name).is_file():
+                raise ValueError("no such file")
+            out["triage"] = triage.load(name)
+        for key in ("intro", "scope"):
+            name = getattr(args, key)
+            if name:
+                with open(name, "rb") as fh:
+                    text = fh.read(4 * MAX_CLIENT_TEXT + 1).decode("utf-8-sig").strip()
+                if len(text) > MAX_CLIENT_TEXT:
+                    raise ValueError(f"longer than {MAX_CLIENT_TEXT} characters")
+                out[key] = text
+        name = args.before
+        if name:
+            if not pathlib.Path(name).is_file():
+                raise ValueError("no such file")
+            out["before"], out["before_meta"] = load_findings(name)
+    except (ValueError, OSError, RecursionError) as e:
+        raise ValueError(f"{name}: {e}") from None
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1965,6 +2152,22 @@ def main(argv: list[str] | None = None) -> int:
         root = args.source_root or (args.input if pathlib.Path(args.input).is_dir() else None)
         kwargs["source_root"] = root if root and pathlib.Path(root).is_dir() else None
         kwargs["mask_secrets"] = not args.show_secrets
+    if args.client or args.before or args.triage or args.logo or args.company or args.intro or args.scope or args.final \
+            or args.lang == "es":
+        if fmt != "pdf" or args.lang == "es" and not args.client:
+            print(_t(lang, "cli_client_es" if fmt == "pdf" else "cli_client_pdf"), file=sys.stderr)
+            return 2
+        try:
+            kwargs["client"] = _client_options(args, meta, kwargs["source_root"])
+        except (ValueError, OSError, RecursionError) as e:
+            print(f"✖ {e}", file=sys.stderr)
+            return 2
+        if args.final:
+            left = client_section([f for f in findings if not _tooling(f)], kwargs["client"])[1]["not_reviewed"]
+            if left is None or sum(left.values()):
+                print(_t(lang, "cli_final_none") if left is None else _t(lang, "cli_final", n=sum(left.values())), file=sys.stderr)
+                return 1
+        kwargs["lang"] = args.lang if args.lang == "es" else lang
     if fmt == "pdf":
         code = _write_pdf(findings, kwargs, args.output, lang)
         if code:

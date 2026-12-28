@@ -86,6 +86,19 @@ CATALOG: dict[str, str] = {
         "Re-enable Escape special characters, or escape the value with apex_escape.html in the query.",
     "أعد تفعيل Escape special characters، أو هرّب القيمة بـ apex_escape.html.":
         "Re-enable Escape special characters, or escape the value with apex_escape.html.",
+    "تبدو هذه الصفحة مخصّصة لمن لم يسجّل الدخول بعد (استعادة كلمة مرور أو تسجيل أو تفعيل)، فلا تشترط الدخول لها. تأكّد أن "
+    "الرمز المرسَل عشوائي وينتهي سريعًا ويُستخدم مرة واحدة، وأن المحاولات محدودة، وأن الرسالة لا تكشف هل الحساب موجود.":
+        "This page looks made for people who have not signed in yet (password reset, registration or activation), so do not "
+        "require authentication for it. Check that the token sent to the user is random, expires soon and works once, that "
+        "attempts are limited, and that the message does not reveal whether the account exists.",
+    "لا يقرأ هذا العنصرَ أيُّ كود في الملفات المفحوصة، فلا أثر لتغييره. احذفه، أو فعّل Value Protected قبل أن تستخدمه.":
+        "No code in the scanned files reads this item, so changing it has no effect. Delete it, or enable Value Protected "
+        "before you use it.",
+    "شرط الصلاحية في هذه الصفحة معكوس (Not): يدخلها من لا يحقق مخطط الصلاحية، ومنهم الزائر بلا تسجيل دخول. "
+    "اجعل الصفحة تتطلب المصادقة واختر المخطط نفسه لا نفيه، إلا إن كان النفي مقصودًا.":
+        "The authorization of this page is inverted (Not): people who fail the authorization scheme can open it, including "
+        "visitors who have not signed in. Require authentication for the page and select the scheme itself, not its negation, "
+        "unless that is intended.",
     "هذا العمود حقل APEX_ITEM: لا تُعد تفعيل التهريب للعمود وإلا ظهر الحقل نصًا. هرّب القيمة داخل الاستدعاء: "
     "apex_escape.html_attribute(...).":
         "This column is an APEX_ITEM field: do not turn escaping back on for the column, or the field is shown as text. Escape "

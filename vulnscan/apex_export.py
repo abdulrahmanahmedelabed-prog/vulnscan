@@ -191,6 +191,23 @@ def unused_plugin_findings(defs_by_file: dict, refs: set, lines_by_file: dict) -
     return out, labels
 
 
+# A page that must work before sign-in: a password reset, an account activation, a registration. Telling its owner to
+# require authentication would break it. Words of the page's name and alias, in English, Spanish, Portuguese, French,
+# German, Italian and Arabic.
+_BEFORE_SIGN_IN = re.compile(
+    r"(?:reset|forgot|recover|restablec|recuper|olvid|cambi\w*|esquec|redefin|oubli|r[ée]initialis|vergessen|zur[üu]cksetz|"
+    r"dimenticat|reimposta|استعادة|نسيت|إعادة تعيين).{0,30}(?:passw|contrase|clave|senha|mot.de.passe|passwort|kennwort|كلمة)|"
+    r"(?:passw|contrase|clave|senha|passwort|kennwort).{0,30}(?:reset|forgot|recover|restablec|recuper|olvid|vergessen|"
+    r"zur[üu]cksetz)|"
+    r"sign.?up|self.?regist|registr(?:o|ation|ierung|azione|arse)|activat|activaci|verif\w*.{0,12}(?:e?mail|correo)|"
+    r"إنشاء حساب|تفعيل الحساب", re.I)
+_OPEN_PAGE_ADVICE = ("تبدو هذه الصفحة مخصّصة لمن لم يسجّل الدخول بعد (استعادة كلمة مرور أو تسجيل أو تفعيل)، فلا تشترط الدخول لها. تأكّد أن "
+                     "الرمز المرسَل عشوائي وينتهي سريعًا ويُستخدم مرة واحدة، وأن المحاولات محدودة، وأن الرسالة لا تكشف هل الحساب موجود.")
+UNUSED_ITEM_ADVICE = "لا يقرأ هذا العنصرَ أيُّ كود في الملفات المفحوصة، فلا أثر لتغييره. احذفه، أو فعّل Value Protected قبل أن تستخدمه."
+_INVERTED_ADVICE = ("شرط الصلاحية في هذه الصفحة معكوس (Not): يدخلها من لا يحقق مخطط الصلاحية، ومنهم الزائر بلا تسجيل دخول. "
+                    "اجعل الصفحة تتطلب المصادقة واختر المخطط نفسه لا نفيه، إلا إن كان النفي مقصودًا.")
+
+
 class _ConfigChecks:
     """Security attributes of the application, pages, items, processes and authentication schemes."""
 
@@ -246,6 +263,9 @@ class _ConfigChecks:
             self.pages[pg] = {"public": raw("p_page_is_public_y_n") == "Y", "role": bool(raw("p_required_role")),
                               "prot": raw("p_protection_level"), "line": line("p_id") or line("p_name"), "label": label,
                               "dml": [], "alias": alias, "open_items": 0,
+                              "inverted": raw("p_required_role").startswith("!"),
+                              "before_sign_in": bool(_BEFORE_SIGN_IN.search(
+                                  re.sub(r"[-_]+", " ", (decoded.get("p_name", (None,))[0] or "") + " | " + alias))),
                               "login": "LOGIN" in (decoded.get("p_name", (None,))[0] or "").upper() or alias in LOGIN_ALIASES}
             self.pages[pg]["prot_line"] = line("p_protection_level")
         elif fname == "create_page_process":
@@ -267,6 +287,8 @@ class _ConfigChecks:
                 self.pages[pg]["open_items"] += 1            # a value in the page's URL reaches this item
             if raw("p_display_as") in ("NATIVE_HIDDEN", "HIDDEN") and raw("p_attribute_01") == "N":
                 self._f("APX019", line("p_attribute_01"), label)
+                if name and not any(raw(k) for k in ("p_source", "p_item_source_plug_id", "p_form_region_id")):
+                    self.out[-1].extra["item"] = name    # nothing is loaded into it: vulnscan.taint checks if anything reads it
         elif fname == "create_flow_process":
             if raw("p_process_point") == "ON_DEMAND" and not raw("p_security_scheme"):
                 self._f("APX020", line("p_process_point"), label)
@@ -302,6 +324,12 @@ class _ConfigChecks:
             ln, plabel, _ = (real or info["dml"])[0]
             if info["public"]:
                 self._f("APX016", ln, plabel)
+                if info["before_sign_in"]:
+                    self.out[-1].advice = _OPEN_PAGE_ADVICE
+                    self.out[-1].extra["variant"] = "open"
+                elif info["inverted"]:
+                    self.out[-1].advice = _INVERTED_ADVICE
+                    self.out[-1].extra["variant"] = "inverted"
                 if not real:                                   # e.g. apex_util.submit_feedback: abuse, not data tampering
                     self.out[-1].severity = "medium"
             elif not info["role"] and not self.app_scheme:
