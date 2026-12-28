@@ -138,3 +138,17 @@ def test_the_report_does_not_decide_that_a_control_failed():
                                   + b"A" * 43 + b"= " + b"A" * 86 + b"==\nstartxref\n0\n%%EOF\n"])
 def test_malformed_signature_lines(data):
     assert signed_report.verify(data).status == "unsigned"
+
+
+def test_lock_file_versions_match_their_archives():
+    """A release bump must touch the extension's own version only, never a dependency's."""
+    import json
+    import pathlib
+    lock = json.loads((pathlib.Path(__file__).parents[1] / "editors/vscode/package-lock.json").read_text(encoding="utf-8"))
+    from vulnscan import __version__
+    assert lock["version"] == lock["packages"][""]["version"] == __version__
+    for name, p in lock["packages"].items():
+        if name and "resolved" in p and p["resolved"].endswith(".tgz"):
+            assert p["resolved"].endswith(f"-{p['version']}.tgz"), name
+    trc = lock["packages"]["node_modules/typed-rest-client"]
+    assert trc["version"] == "1.8.11" and trc["integrity"].startswith("sha512-")
