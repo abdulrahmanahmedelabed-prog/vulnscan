@@ -2293,7 +2293,7 @@ class Project:
         """Record that `method` stores parameter(s) of origin `o` in self.`field`; True if that is new."""
         slot = c["method_param_fields"].setdefault(method, {})
         new = False
-        for pname in _origin_params(o):
+        for pname in sorted(_origin_params(o)):
             flds = slot.setdefault(pname, set())
             if field not in flds:
                 flds.add(field)
@@ -3049,7 +3049,7 @@ class Project:
                         return ("retsource", self.gfuncs[q]["name"], _trail(o) + (
                             _step(self.gfuncs[q]["path"], summ["ret_line"], f"return من {self.gfuncs[q]['name']}()"),)) + tuple(o[3:])
                     mapping = self._map_args(node, q)
-                    for pname in summ["ret_params"]:
+                    for pname in sorted(summ["ret_params"]):   # in one order: the first tainted argument decides
                         arg = mapping.get(pname)
                         if arg is None and pname in self._captured_names(q):
                             arg = ast.Name(id=pname, ctx=ast.Load())    # captured by the closure: the caller's variable
@@ -3062,7 +3062,7 @@ class Project:
                                                                  f"يمرّ عبر {self.gfuncs[q]['name']}() ويُعاد")))
                     if found:
                         return _least_escaped(found)
-                    for fld in summ["ret_fields"]:
+                    for fld in sorted(summ["ret_fields"]):
                         if fld in fields:
                             return fields[fld]
                         if is_self:
@@ -4558,7 +4558,7 @@ class Project:
         summ = dict.__getitem__(self.summaries, q)   # its own summary: not a dependency
         cls_before = _class_facts(dict.__getitem__(self.classes, cls)) if cls in self.classes else None
         env = self._env(mod, cls, fn, path, seed_params=True)
-        for nm in self._captured_names(q):
+        for nm in sorted(self._captured_names(q)):
             # a closure's free variable is a hidden parameter: `crit = () => ({$where: "…" + t})` returns what the
             # caller's `t` holds, mapped back at the call site (see the `ret_params` use in _taint)
             env.tainted.setdefault(nm, ("param", nm, ()))

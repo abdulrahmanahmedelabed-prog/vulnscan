@@ -3,6 +3,10 @@
 import csv
 import io
 import json
+import os
+import pathlib
+import subprocess
+import sys
 
 import pytest
 
@@ -268,3 +272,27 @@ def test_the_line_where_the_value_enters_the_html(tmp_path):
     got = show(path=path)
     assert got["line"] == 2 and [c["text"] for c in got["code"] if c["hit"]] == ["v_html := v_html || r.name"]
     assert show(path=[{**s, "file": "../fn.sql"} for s in path]) is None and show() is None
+    (tmp_path / "into.sql").write_text("select a, b\n into v, w\n from t;\nh := '<b>' || w\n || '</b>';\n", encoding="utf-8")
+    got = show(path=[{"file": "into.sql", "line": 1, "text": "w = …"}, {"file": "into.sql", "line": 5, "text": "h = …"}])
+    assert got["line"] == 4                                  # not the INTO list, which also names the value
+
+
+def test_the_result_does_not_depend_on_the_hash_seed(tmp_path):
+    """Two scans that are compared must differ only when the code does: strings hash differently in every process."""
+    (tmp_path / "a.py").write_text("""import os
+from flask import request
+def join(one, two, three, four):
+    return one + two + three + four
+def view():
+    a = request.args["a"]
+    b = request.form["b"]
+    c = request.cookies["c"]
+    d = request.headers["d"]
+    os.system(join(a, b, c, d))
+""", encoding="utf-8")
+    code = ("import sys, json, pathlib; from vulnscan import scanner; "
+            "print(json.dumps([[f.rule_id, f.line, f.extra.get('path')] for f in scanner.scan_path(pathlib.Path(sys.argv[1]))[0]]))")
+    root = pathlib.Path(cli.__file__).resolve().parents[1]
+    got = {subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=root, capture_output=True, text=True, check=True,
+                          env={**os.environ, "PYTHONHASHSEED": str(seed)}).stdout for seed in range(4)}
+    assert len(got) == 1 and "DF" in got.pop()
