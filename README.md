@@ -33,7 +33,7 @@ from a **local web UI** in English and Arabic.
 - **Precision features** — flow-sensitive analysis with constant folding and dead-branch pruning;
   context-sensitive (k=2) points-to analysis; context-specific sanitizers (`html.escape` protects HTML only,
   not SQL or a shell); second-order (stored) injection through database tables.
-- **Rules and models** — 153 pattern rules, 48 dataflow and APEX rules and 19 built-in VQL queries (VQL is
+- **Rules and models** — 155 pattern rules, 48 dataflow and APEX rules and 19 built-in VQL queries (VQL is
   Kashif's declarative query language over the program database), over 6,446 modelled library APIs
   (1,047 sources, 4,616 sinks, 783 sanitizers).
 - **Fewer false positives on real code** — test, documentation and example code is recognised by its path: fixture
@@ -70,7 +70,7 @@ from a **local web UI** in English and Arabic.
 - **What changed since the last scan (Pro)** — `--before` lists what was fixed, what is still open and what is new, with totals that
   add up. A finding counts as fixed only when the code involved changed.
 - **A short report for your client (Pro)** — `--client`: your name and logo, plain language, in English, Arabic or Spanish.
-- **Decisions in a spreadsheet (free)** — `kashif triage sheet` and `import-sheet`. Reports list each decision with its reason and author.
+- **Decisions in a spreadsheet (free)** — `kashif triage sheet` and `import-sheet`. You can add your own findings and wording. Reports list each decision with its reason and author.
 - **Before that, in 1.8:**
 - **APEXlang (`.apx`)** — the source format of APEX 26.1 is analysed like SQL exports: code, data flow, settings.
 - **Settings of modern exports** — Kashif skipped the application settings of exports made since APEX 22, read one page
@@ -232,6 +232,7 @@ kashif triage set <fingerprint> false_positive -j "the value is a constant"
 kashif triage list
 kashif triage sheet report.json -o review.csv       # fill in the decisions in a spreadsheet, then:
 kashif triage import-sheet review.csv
+kashif triage add "Any user sees every order" --severity high --where "Page 5"   # a finding of your own
 kashif policy init --preset startup                 # writes kashif.yml
 kashif policy check report.json
 kashif surface . -f openapi -o surface.json         # attack-surface map
@@ -555,7 +556,7 @@ authorised active test.
 - False positives and misses happen. Suppress a reviewed line with `# nosec` or `// vulnscan: ignore`, or a
   rule with `--ignore-rule`.
 - Compared with CodeQL, Semgrep, SonarQube or Snyk Code, Kashif has fewer library models (about 6,350 modelled APIs
-  and 153 pattern rules) and less real-world tuning on large codebases (1.0 was tuned on 38 open-source projects).
+  and 155 pattern rules) and less real-world tuning on large codebases (1.0 was tuned on 38 open-source projects).
   Its strengths are running fully locally with zero dependencies, English and Arabic output, Oracle APEX,
   archives/APKs and passive web checks in one tool.
 - Not modelled yet: templates other than Jinja (EJS, ERB and similar), values that reach a PHP file through
@@ -659,7 +660,7 @@ kashif verify-report audit.pdf --expect 1A2B-3C4D-...  # free: unchanged since s
 
 | الهدف | مثال | ما يحدث |
 |---|---|---|
-| مجلد مصدر بأي لغة | `kashif ./my-app` | يمر على كل الملفات النصية ويطبّق 153 قاعدة نمطية و48 قاعدة تدفق بيانات وAPEX و19 استعلام VQL |
+| مجلد مصدر بأي لغة | `kashif ./my-app` | يمر على كل الملفات النصية ويطبّق 155 قاعدة نمطية و48 قاعدة تدفق بيانات وAPEX و19 استعلام VQL |
 | ملف واحد | `kashif server.py` | يفحص الملف وحده |
 | أرشيف / حزمة | `kashif app.apk` أو `.jar` `.zip` `.whl` `.tar.gz` | يفكّه في مجلد مؤقت ويفحص محتواه |
 | عنوان ويب (سلبي) | `kashif https://my-site.example --authorized [--deep] [--crawl]` | ترويسات الأمان، الكوكيز، CSP، TLS، تحليل الصفحة وبصمة المنصّة؛ `--deep` للمسارات المكشوفة و`--crawl` لزحف الصفحات |
@@ -676,7 +677,7 @@ Shell، Dockerfile، docker-compose، GitHub Actions، AndroidManifest، iOS pli
 - **ما الذي تغيّر منذ الفحص السابق (Pro):** يذكر `--before` ما أُصلح وما بقي مفتوحًا وما استجدّ، بأعداد متطابقة. ولا تُحسب نتيجة «أُصلحت» إلا
   إذا تغيّر الكود المعني.
 - **تقرير قصير لعميلك (Pro):** `--client`: باسمك وشعارك وبلغة بسيطة، بالعربية أو الإنجليزية أو الإسبانية.
-- **القرارات في برنامج جداول (مجاني):** `kashif triage sheet` و`import-sheet`. ويذكر التقرير كل قرار مع سببه وصاحبه.
+- **القرارات في برنامج جداول (مجاني):** `kashif triage sheet` و`import-sheet`. وتستطيع أن تضيف نتائجك ونصوصك. ويذكر التقرير كل قرار مع سببه وصاحبه.
 - **وقبل ذلك في 1.8:**
 - **APEXlang ‏(`.apx`):** تُحلَّل الصيغة المصدرية في APEX 26.1 كتصديرات SQL: الكود وتدفق البيانات والإعدادات.
 - **إعدادات التصديرات الحديثة:** كان البرنامج يتجاهل إعدادات التطبيق في التصديرات منذ APEX 22، ويقرأ أحد رموز حماية الصفحة
@@ -1466,7 +1467,7 @@ python -m pytest -q
 - قد تظهر إنذارات كاذبة؛ استخدم `--ignore-rule` أو كتم السطر بعد التحقق.
 - غير منمذج بعد: القوالب غير Jinja (مثل EJS وERB)، والقيم التي تصل إلى ملف PHP عبر `include`، والقيم التي تمرّ عبر
   ملفات أو قواعد بيانات خارج الكود المفحوص. والمشاريع الكبيرة تحتاج ذاكرة: Django (نحو 7,000 ملف) تصل إلى نحو 3.5 GB.
-- النماذج أقل من الأدوات التجارية الكبرى (نحو 6,350 واجهة مكتبة و153 قاعدة نمطية)، والضبط على الكود الحقيقي أقل (ضُبط
+- النماذج أقل من الأدوات التجارية الكبرى (نحو 6,350 واجهة مكتبة و155 قاعدة نمطية)، والضبط على الكود الحقيقي أقل (ضُبط
   الإصدار 1.0 على 38 مشروعًا مفتوح المصدر).
 - بدون jadx تُفحص محتويات APK/JAR النصية فقط؛ ومع jadx يُفحص الكود المفكوك وهو كود مُعاد توليده قد يختلف عن المصدر الأصلي.
 - فحص الويب سلبي بالكامل (طلبات GET عادية فقط، ضمن حدّ معلَن لكل نمط فحص: `minimal` طلب واحد بتوجيهاته كما في 1.0)

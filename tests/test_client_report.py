@@ -155,7 +155,7 @@ def test_sheet_round_trip(tmp_path):
     assert again[1][0] == "confirmed" and again[2][0] == "false positive"
 
 
-@pytest.mark.parametrize("cells, word", [(["maybe"], "maybe"), (["false positive", ""], "reason"), (["confirmed", ""] + [""] * 8 + ["zz zz"], "fingerprint")])
+@pytest.mark.parametrize("cells, word", [(["maybe"], "maybe"), (["false positive", ""], "reason"), (["confirmed", ""] + [""] * 12 + ["zz zz"], "fingerprint")])
 def test_sheet_errors_name_the_row_and_record_nothing(tmp_path, capsys, cells, word):
     p, store = tmp_path / "s.csv", tmp_path / "t.json"
     p.write_text(_fill(triage.write_sheet([_f("a" * 16 + ":0")], triage.new_triage()), cells), encoding="utf-8")
@@ -296,3 +296,94 @@ def view():
     got = {subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=root, capture_output=True, text=True, check=True,
                           env={**os.environ, "PYTHONHASHSEED": str(seed)}).stdout for seed in range(4)}
     assert len(got) == 1 and "DF" in got.pop()
+
+
+# --- what the reviewer adds ----------------------------------------------------------------------------------------------
+def _sheet(tmp_path, items, t, edit):
+    """Write the sheet, let ``edit`` change its rows (dicts by column) and read it back."""
+    rows = list(csv.DictReader(io.StringIO(triage.write_sheet(items, t))))
+    edit(rows)
+    p = tmp_path / "s.csv"
+    with open(p, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, triage.SHEET_COLUMNS, restval="")
+        w.writeheader()
+        w.writerows(rows)
+    return triage.apply_sheet(t, triage.read_sheet(p), author="R")
+
+
+def test_a_new_row_in_the_sheet_is_a_finding_of_the_reviewer(tmp_path):
+    items, t = [_f("a" * 16 + ":0")], triage.new_triage()
+    row = {"decision": "yes", "severity": "alta", "issue": "Any user sees every order", "where": "Page 5", "rule": "CWE-639",
+           "own impact": "Orders leak", "own fix": "Filter by :APP_USER", "reason": "Tried with two accounts"}
+    assert _sheet(tmp_path, items, t, lambda rows: rows.append(row)) == 1
+    [m] = triage.manual_findings(t)
+    assert (m["severity"], m["title"], m["cwe"]) == ("high", "Any user sees every order", "CWE-639")
+    doc = compliance.report_document(items, {"target": "t"}, "en", client={"style": "client", "triage": t})
+    [f] = doc["findings"]
+    assert f["manual"] and f["own"]["impact"] == "Orders leak" and f["advice"] == "Filter by :APP_USER" and f["component"] == "Page 5"
+    # exported again it keeps its key, so correcting the title changes it instead of adding another one
+    assert _sheet(tmp_path, items, t, lambda rows: None) == 0
+    assert _sheet(tmp_path, items, t, lambda rows: [r.update(issue="Any user can read every order") for r in rows if r["issue"].startswith("Any")]) == 1
+    assert [m["title"] for m in triage.manual_findings(t)] == ["Any user can read every order"]
+    triage.sync(items, t)                                    # a scan never closes a finding that no scan can see
+    assert t["findings"][m["fingerprint"]]["status"] == "confirmed"
+    assert triage.loads(triage.dumps(t))["findings"].keys() == t["findings"].keys()
+    assert _sheet(tmp_path, items, t, lambda rows: [r.update(decision="delete") for r in rows if r["rule"] == "CWE-639"]) == 1
+    assert not triage.manual_findings(t)
+
+
+def test_manual_findings_are_not_part_of_the_comparison(tmp_path):
+    item, t = _f("a" * 16 + ":0"), triage.new_triage()
+    triage.set_status(t, item["fingerprint"], "confirmed", author="R")
+    triage.add_manual(t, title="Mine", severity="critical", author="R")
+    fixed = triage.add_manual(t, title="Closed", severity="high", author="R")
+    triage.set_status(t, fixed, "fixed", author="R")
+    c = compliance.report_document([item], {"target": "t"}, "en", client={"style": "client", "triage": t, "before": [item]})["client"]
+    assert sum(c["comparison"]["after"].values()) == c["comparison"]["remaining"] == 1 and not c["comparison"]["new"]
+    assert sorted(f["manual"] for f in c["decisions"]["confirmed"]) == [False, True]
+    assert [f["title"] for f in c["manual_fixed"]] == ["Closed"] and sum(c["not_reviewed"].values()) == 0
+
+
+def test_own_text_and_severity_replace_those_of_the_program(tmp_path):
+    items, t = [_f("a" * 16 + ":0")], triage.new_triage()
+    edit = {"decision": "yes", "reason": "Internal only", "new severity": "low", "own title": "The grid is open", "own fix": "Close it"}
+    assert _sheet(tmp_path, items, t, lambda rows: rows[0].update(edit)) == 1
+    f = compliance.report_document(items, {"target": "t"}, "en", client={"style": "audit", "triage": t})["findings"][0]
+    assert (f["severity"], f["title"], f["rule_title"], f["advice"]) == ("low", "The grid is open", "The grid is open", "Close it")
+    assert _sheet(tmp_path, items, t, lambda rows: None) == 0
+    assert _sheet(tmp_path, items, t, lambda rows: rows[0].update({"new severity": "", "own title": ""})) == 1
+    f = compliance.report_document(items, {"target": "t"}, "en", client={"style": "audit", "triage": t})["findings"][0]
+    assert f["severity"] == "high" and f["title"] != "The grid is open" and f["advice"] == "Close it"
+
+
+@pytest.mark.parametrize("row, word", [
+    ({"decision": "yes", "issue": "x"}, "severity"), ({"decision": "yes", "severity": "huge", "issue": "x"}, "huge"),
+    ({"decision": "wont fix", "severity": "low", "issue": "x"}, "reason")])
+def test_a_bad_new_row_is_named_and_nothing_is_recorded(tmp_path, row, word):
+    t = triage.new_triage()
+    with pytest.raises(triage.TriageError) as e:
+        _sheet(tmp_path, [], t, lambda rows: rows.append(row))
+    assert "row 2" in str(e.value) and word in str(e.value) and not t["findings"]
+
+
+def test_text_without_a_decision_is_not_lost_silently(tmp_path):
+    with pytest.raises(triage.TriageError):
+        _sheet(tmp_path, [_f("a" * 16 + ":0")], triage.new_triage(), lambda rows: rows[0].update({"own title": "x"}))
+
+
+def test_add_and_text_commands(tmp_path, capsys):
+    store = ["--file", str(tmp_path / "t.json"), "--author", "R"]
+    add = ["add", "Mine", "--severity", "high", "--where", "Page 1", *store]
+    assert triage.main(add) == 0 and triage.main(add) == 0
+    [m] = triage.manual_findings(triage.load(tmp_path / "t.json"))
+    assert triage.main(["text", m["fingerprint"], "--fix", "Do this", *store]) == 0
+    assert triage.load(tmp_path / "t.json")["findings"][m["fingerprint"]]["text"] == {"fix": "Do this"}
+    with pytest.raises(triage.TriageError):
+        triage.loads(json.dumps({"schema": triage.SCHEMA, "findings": {"manual:1": {"status": "open", "text": "x"}}}))
+
+
+def test_the_setting_that_opens_a_page_is_shown(tmp_path):
+    (tmp_path / "f1.sql").write_text(_page(5, "Offices", "OFFICES"), encoding="utf-8")
+    found = [f.to_dict() for f in scanner.scan_path(tmp_path)[0] if f.rule_id == "APX016"]
+    at = compliance.report_document(found, {"target": "t"}, "en", source_root=tmp_path)["findings"][0]["written_at"]
+    assert [c["text"] for c in at["code"] if c["hit"]] == [",p_page_is_public_y_n=>'Y'"]

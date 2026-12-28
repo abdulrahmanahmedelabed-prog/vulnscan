@@ -35,6 +35,7 @@ PHP = frozenset({".php", ".phtml"})
 RUBY = frozenset({".rb"})
 CS = frozenset({".cs"})
 C = frozenset({".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm"})
+PLSQL = frozenset({".sql", ".pks", ".pkb", ".pls", ".pck", ".prc", ".fnc", ".trg", ".tpb", ".bdy", ".apx"})
 SHELL = frozenset({".sh", ".bash", ".zsh", ".bat", ".cmd", ".ps1"})
 DOCKER = frozenset({"Dockerfile", ".dockerfile"})
 COMPOSE = frozenset({"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"})
@@ -245,6 +246,18 @@ RULES: list[Rule] = [
          _r(r"(?i)\b(random\.(random|randint|choice|choices|randrange)|Math\.random|rand\(\)|new\s+Random\(\)|Random\(\)\.next)\b.*\b(token|secret|password|salt|nonce|otp|session|key|iv)\b|\b(token|secret|password|salt|nonce|otp|key)\b.*\b(random\.(random|randint|choice|choices|randrange)|Math\.random|rand\(\))"),
          "استخدم مولّدًا مشفّرًا: secrets (Python)، crypto.randomBytes (Node)، Random.secure() (Dart)، SecureRandom (Java).",
          "CWE-338", CODE),
+    # Oracle: a password hashed with one fast call and no salt. `standard_hash(p_password)` alone is SHA-1. In an APEX export
+    # the quotes are doubled (''MD5''); a second operand (`pwd || salt`) is not matched.
+    Rule("CRY012", "medium", "Password stored as a fast hash without a salt (PL/SQL)", "كلمة مرور تُحفظ بتجزئة سريعة بلا ملح (PL/SQL)",
+         _r(r"(?i)^(?:(?!--).)*\b(?:standard_hash\s*\(\s*(?::?\"?[\w$.]*)(?:password|passwd|pwd|contrase(?:n|\\00f1)a|clave|lozinka)\w*\"?\s*(?:\)|,\s*'{1,2}\w+'{1,2}\s*\))"
+            r"|dbms_crypto\.hash\s*\(\s*(?:sys\.)?utl_(?:raw\.cast_to_raw|i18n\.string_to_raw)\s*\(\s*:?[\w$.]*(?:password|passwd|pwd|clave)\w*\s*[,)])"),
+         "استخدم PBKDF2 أو bcrypt مع ملح عشوائي لكل مستخدم، أو APEX Accounts أو دخولًا موحّدًا، بدل تجزئة كلمة المرور بنفسك.", "CWE-916", PLSQL),
+    # DBMS_RANDOM is documented by Oracle as not intended for cryptography. Only names that say what the value is for:
+    # `l_code := dbms_random...` is as often an order number.
+    Rule("CRY013", "medium", "Password, token or code made with DBMS_RANDOM", "كلمة مرور أو رمز من DBMS_RANDOM",
+         _r(r"(?i)^(?:(?!--).)*?(?::|\b)[\w$.]*(?:token|password|passwd|pwd|_pass\b|clave|secret|_otp\b|_salt\b|_seed\b|(?:verif\w*|reset|auth|mfa|access)_(?:code|key))\w*\"?"
+            r"\s*(?::=|=>)(?:(?!--|;).)*\bdbms_random\s*\.\s*(?:string|value|random)\b"),
+         "استخدم dbms_crypto.randombytes لكلمات المرور والرموز. DBMS_RANDOM ليس مخصّصًا للتشفير وقيمه قابلة للتوقع.", "CWE-338", PLSQL),
     Rule("CRY006", "medium", "Hard-coded IV/salt", "متجه تهيئة أو ملح ثابت",
          _r(r"(?i)\b(iv|salt|nonce)\s*=\s*(b?['\"][^'\"]{8,}['\"]|bytes?\s*\(\s*\[)"),
          "ولّد IV/salt عشوائيًا لكل عملية وخزّنه مع النص المشفر.", "CWE-329", CODE,

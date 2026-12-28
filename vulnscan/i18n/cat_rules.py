@@ -89,6 +89,12 @@ CATALOG: dict[str, str] = {
     "استخدم مولّدًا مشفّرًا: secrets (Python)، crypto.randomBytes (Node)، Random.secure() (Dart)، SecureRandom (Java).":
         "Use a cryptographically secure generator: secrets (Python), crypto.randomBytes (Node), "
         "Random.secure() (Dart), SecureRandom (Java).",
+    "استخدم PBKDF2 أو bcrypt مع ملح عشوائي لكل مستخدم، أو APEX Accounts أو دخولًا موحّدًا، بدل تجزئة كلمة المرور بنفسك.":
+        "Use PBKDF2 or bcrypt with a random salt for each user, or APEX Accounts or single sign-on, instead of hashing the password "
+        "yourself.",
+    "استخدم dbms_crypto.randombytes لكلمات المرور والرموز. DBMS_RANDOM ليس مخصّصًا للتشفير وقيمه قابلة للتوقع.":
+        "Use dbms_crypto.randombytes for passwords and tokens. DBMS_RANDOM is not meant for cryptography and its values can be "
+        "predicted.",
     "ولّد IV/salt عشوائيًا لكل عملية وخزّنه مع النص المشفر.":
         "Generate a random IV/salt for each operation and store it alongside the ciphertext.",
 

@@ -1115,6 +1115,13 @@ def report_document(findings, meta: dict | None = None, lang: str = "en", framew
         out["status"] = str((f["extra"].get("triage") or {}).get("status") or "")
         out["note"] = _clip((f["extra"].get("triage") or {}).get("justification") or "", 1000, lang)
         out["variant"] = str(f["extra"].get("variant") or "")[:40]
+        out["manual"] = bool(f["extra"].get("manual"))
+        own = (f["extra"].get("triage") or {}).get("text") or {}
+        out["own"] = {k: _clip(own.get(k) or "", 4000, lang) for k in ("title", "impact", "fix")}
+        if out["own"]["title"]:
+            out["title"] = out["rule_title"] = _clip(own["title"], _MAX_TITLE, lang)
+        if out["own"]["fix"]:
+            out["advice"] = out["own"]["fix"]
         out["copies"] = [str(c)[:_MAX_TITLE] for c in f["extra"].get("copies") or []][:20]
     return doc
 
@@ -1132,6 +1139,10 @@ MAX_CLIENT_TEXT = 6000
 def _written_at(f: dict, root) -> tuple[str, int]:
     """Where the unescaped value enters the HTML, for a finding reported at the place that prints the result: the line that
     names the value, in the first statement that uses it after it was read. ("", 0) when no such line is found."""
+    if f.get("rule_id") == "APX016":                     # the setting that opens the page, above the process that writes
+        lines = _code_context(root, str(f.get("file") or ""), f["line"], f["line"])
+        hit = [n for n, text in lines if n <= f["line"] and re.search(r"p_page_is_public_y_n\s*=>\s*'Y'", text)]
+        return (str(f.get("file")), hit[-1]) if hit else ("", 0)
     path = f["extra"].get("path")
     if str(f.get("cwe") or "") != "CWE-79" or not isinstance(path, list):
         return "", 0
@@ -1155,6 +1166,7 @@ def _brief(f: dict, lang: str) -> dict:
     return {"rule_id": str(f.get("rule_id") or ""), "variant": str(f["extra"].get("variant") or "")[:40], "severity": _sev(f), "title": _title_of(f, lang),
             "component": (comp if lang == "ar" else str(f["extra"].get("apex_component_en") or _to_en(comp)))[:_MAX_TITLE],
             "file": str(f.get("file") or "")[:_MAX_TITLE], "line": _int(f.get("line")),
+            "manual": bool(f["extra"].get("manual")), "own_title": _clip((t.get("text") or {}).get("title") or "", _MAX_TITLE, lang),
             **{k: _clip(t.get(k) or "", 1000, lang) for k in ("status", "justification", "author", "updated", "expires", "ticket",
                                                        "severity_original", "severity_reason")}}
 
@@ -1167,6 +1179,7 @@ def client_section(findings: list, options: dict, lang: str = "en") -> tuple[lis
     A client report shows the findings a reviewer confirmed; when nobody confirmed any, it shows all and says so. The
     number of findings nobody reviewed is always given."""
     from . import clientreport as cr
+    from . import triage as _triage
     style = "client" if options.get("style") == "client" else "audit"
     logo = options.get("logo")
     section = {"style": style, "company": str(options.get("company") or "")[:200], "logo": logo if isinstance(logo, bytes) else b"",
@@ -1179,6 +1192,11 @@ def client_section(findings: list, options: dict, lang: str = "en") -> tuple[lis
     if triage is not None:
         by = cr.decisions(findings, triage)
         ignore = cr.ignored_fingerprints(triage)
+        manual = cr.decisions(_triage.manual_findings(triage), triage)      # what the reviewer found and the program did not
+        section["manual_fixed"] = [_brief(f, lang) for f in _prepare([f for f in manual["open"] if f["extra"]["triage"].get("regression")])]
+        manual["open"] = [f for f in manual["open"] if not f["extra"]["triage"].get("regression")]
+        for k in ("confirmed", "open", "accepted_risk", "wont_fix"):
+            by[k] = by[k] + manual[k]
         shown = by["confirmed"] + by["open"] + by["fixed"]
         section["not_reviewed"] = _counts(by["open"] + by["fixed"])
         if style == "client" and by["confirmed"]:

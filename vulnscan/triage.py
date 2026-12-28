@@ -142,6 +142,7 @@ import argparse
 import contextlib
 import datetime as _dt
 import getpass
+import hashlib
 import json
 import os
 import pathlib
@@ -191,7 +192,7 @@ MAX_REPORT_BYTES = 256 * 1024 * 1024
 # When two edits carry the same timestamp, the one that keeps the finding visible wins.
 _CONSERVATIVE = {s: i for i, s in enumerate(("open", "confirmed", "accepted_risk", "wont_fix", "false_positive", "fixed"))}
 _STATE_KEYS = ("status", "justification", "author", "updated", "expires", "ticket", "fixed_at", "auto", "regression",
-               "expired")
+               "expired", "text")
 _CONTEXT_KEYS = ("rule", "file", "severity", "title")
 
 STR = {
@@ -201,6 +202,10 @@ STR = {
         "expired_flag": "risk acceptance expired", "regression_flag": "regression",
         "e_sheet": "row {row}: {why}", "sheet_word": "unknown decision {value!r}; use confirmed, false positive, accepted risk, "
                                                   "won't fix, fixed or open", "sheet_fp": "the fingerprint cell was changed",
+        "sheet_severity": "unknown severity {value!r}; use critical, high, medium, low or info",
+        "sheet_new": "a finding you add needs an issue (or own title) and a severity",
+        "sheet_undecided": "your text or severity needs a decision in the same row", "e_title": "the finding needs a title",
+        "manual_done": "added {fp}: {title}", "text_done": "text recorded for {fp}",
         "sheet_reason": "this decision needs a reason", "sheet_done": "{n} decisions recorded in {path}",
         "e_status": "unknown status {status!r}; use one of: {choices}",
         "e_justification": "status {status!r} needs a justification (--justification)",
@@ -259,6 +264,10 @@ STR = {
         "expired_flag": "انتهى قبول الخطر", "regression_flag": "ارتداد",
         "e_sheet": "السطر {row}: {why}", "sheet_word": "قرار غير معروف {value!r}؛ المتاح: confirmed أو false positive أو accepted risk "
                                                    "أو won't fix أو fixed أو open", "sheet_fp": "تغيّرت خانة fingerprint",
+        "sheet_severity": "خطورة غير معروفة {value!r}؛ المتاح: critical أو high أو medium أو low أو info",
+        "sheet_new": "النتيجة التي تضيفها تحتاج مشكلة (أو own title) وخطورة",
+        "sheet_undecided": "نصّك أو الخطورة الجديدة يحتاجان قرارًا في السطر نفسه", "e_title": "النتيجة تحتاج عنوانًا",
+        "manual_done": "أُضيفت {fp}: {title}", "text_done": "سُجّل النص للنتيجة {fp}",
         "sheet_reason": "هذا القرار يحتاج سببًا", "sheet_done": "سُجّلت قرارات عددها {n} في {path}",
         "e_status": "حالة غير معروفة {status!r}؛ المتاح: {choices}",
         "e_justification": "الحالة {status!r} تتطلب مبرّرًا (--justification)",
@@ -477,6 +486,11 @@ def _validate(data, path: str) -> dict:
         for key in _STRING_KEYS:
             if key in entry and not isinstance(entry[key], str):
                 raise bad(f"entry {name!r}: {key!r} is not a string")
+        text = entry.get("text", {})
+        if not isinstance(text, dict) or any(not isinstance(v, str) for v in text.values()):
+            raise bad(f"entry {name!r} has a malformed text")
+        if isinstance(entry.get("line", 0), bool) or not isinstance(entry.get("line", 0), int):
+            raise bad(f"entry {name!r}: 'line' is not a number")
         for key in ("regression", "expired", "auto"):
             if key in entry and not isinstance(entry[key], bool):
                 raise bad(f"entry {name!r}: {key!r} is not true/false")
@@ -505,7 +519,9 @@ def _validate(data, path: str) -> dict:
 
 
 _STRING_KEYS = ("justification", "author", "updated", "expires", "ticket", "first_seen", "fixed_at", "rule", "file",
-                "severity", "title")
+                "severity", "title", "where", "cwe")
+TEXT_KEYS = ("title", "impact", "fix")                  # what a reviewer writes in place of the program's text
+MANUAL = "manual:"                                      # the key of a finding that a person added
 
 
 def _sanitize(value, depth: int = 0):
@@ -926,6 +942,50 @@ def add_comment(triage: dict, fingerprint: str, text: str, *, author: str, now=N
     return entry
 
 
+def set_text(triage: dict, fingerprint: str, text: dict, *, author: str, now=None, finding=None) -> dict:
+    """The reviewer's own words for a finding: ``{"title", "impact", "fix"}``. They replace the program's text in reports.
+    An empty string removes one; a key left out keeps what is recorded."""
+    ts, author = _now(now), _clean(author, 200)
+    if not author:
+        raise TriageError("e_author")
+    entry = _entry(triage, fingerprint, ts, finding)
+    new = {**(entry.get("text") or {}), **{k: _clean(text[k]) for k in TEXT_KEYS if text.get(k) is not None}}
+    entry["text"] = {k: v for k, v in new.items() if v}
+    entry.update(author=author, updated=_stamp(ts))
+    _log(entry, ts, author, "text", fields=", ".join(k for k in TEXT_KEYS if text.get(k) is not None))
+    return entry
+
+
+def add_manual(triage: dict, *, title: str, severity: str, author: str, where: str = "", file: str = "", line: int = 0,
+               cwe: str = "", impact: str = "", fix: str = "", justification: str = "", now=None) -> str:
+    """Record a finding that a person made and the program did not, as confirmed. Returns its key: the same title and place
+    give the same key, so adding it twice changes it instead of repeating it."""
+    title = _clean(title, 300)
+    if not title:
+        raise TriageError("e_title")
+    if severity not in SEVERITIES:
+        raise TriageError("e_severity", value=_clean(severity, 40), choices=", ".join(SEVERITIES))
+    where, file = _clean(where, 300), _clean(file, 1000).replace("\\", "/")
+    key = MANUAL + hashlib.sha256("\0".join((title, where, file, str(line or 0))).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+    entry = set_status(triage, key, "confirmed", author=author, justification=justification, now=now)
+    entry.update(title=title, severity=severity, where=where, file=file, line=int(line or 0), cwe=_clean(cwe, 40), rule="MANUAL",
+                 text={k: v for k, v in (("impact", _clean(impact)), ("fix", _clean(fix))) if v})
+    return key
+
+
+def manual_findings(triage: dict) -> list[dict]:
+    """The findings people added, in the form of a finding of a scan (``extra["manual"]`` is True)."""
+    out = []
+    for key, e in sorted((triage.get("findings") or {}).items()):
+        if key.startswith(MANUAL):
+            where = e.get("where", "")
+            out.append({"rule_id": "MANUAL", "severity": e.get("severity") if e.get("severity") in SEVERITIES else "medium",
+                        "cwe": e.get("cwe", ""), "title": e.get("title", ""), "title_ar": e.get("title", ""), "file": e.get("file", ""),
+                        "line": max(0, e.get("line") or 0), "snippet": "", "advice": "", "source": "manual", "fingerprint": key,
+                        "extra": {"manual": True, "apex_component": where, "apex_component_en": where}})
+    return out
+
+
 def override_severity(triage: dict, fingerprint: str, severity: str | None, *, reason: str = "", author: str,
                       now=None, finding=None) -> dict:
     """Override the severity the scanner assigned (``apply`` then reports the override and keeps the original
@@ -1015,7 +1075,7 @@ def apply(findings: list, triage: dict, now=None, *, show=("open", "confirmed"),
             status = "open"
         info: dict = {"status": status, "tracked": entry is not None}
         if entry is not None:
-            for key in ("justification", "author", "updated", "ticket", "first_seen"):
+            for key in ("justification", "author", "updated", "ticket", "first_seen", "text"):
                 if entry.get(key):
                     info[key] = entry[key]
             if entry.get("expires"):
@@ -1138,7 +1198,7 @@ def sync(findings: list, triage: dict, now=None, *, complete: bool = True, scann
             entry.pop("expires", None)
             entry.pop("justification", None)
             result.expired.append(fp)
-        if fp in present:
+        if fp in present or fp.startswith(MANUAL):         # no scan can tell whether a person's finding is fixed
             continue
         covered = complete and (files is None or str(entry.get("file", "")).replace("\\", "/") in files)
         if not covered:
@@ -1516,7 +1576,12 @@ def _read_report(path: str) -> list[dict]:
     return items
 
 
-SHEET_COLUMNS = ("decision", "reason", "expires", "severity", "issue", "where", "code", "file", "line", "rule", "fingerprint")
+SHEET_COLUMNS = ("decision", "reason", "expires", "severity", "issue", "where", "code", "file", "line", "rule",
+                 "new severity", "own title", "own impact", "own fix", "fingerprint")
+_SHEET_SEVERITY = {
+    "critical": ("critical", "crítica", "critica", "حرج"), "high": ("high", "alta", "عالٍ", "عال", "عالي"),
+    "medium": ("medium", "media", "متوسط"), "low": ("low", "baja", "منخفض"), "info": ("info", "information", "informativa", "معلومة", "معلوماتي")}
+_SHEET_DELETE = ("delete", "eliminar", "احذف")
 # what a person types in the decision column, in English, Spanish and Arabic
 _SHEET_WORDS = {
     "confirmed": ("confirmed", "yes", "y", "confirmado", "confirmada", "si", "sí", "مؤكد", "مؤكَّد", "نعم"),
@@ -1529,12 +1594,13 @@ _SHEET_WORDS = {
 
 
 def write_sheet(findings: list, triage: dict, lang: str = "en", now=None) -> str:
-    """A CSV with one row per finding, for a person to fill in (``decision`` and ``reason``) in a spreadsheet."""
+    """A CSV with one row per finding, for a person to fill in (``decision`` and ``reason``) in a spreadsheet. The columns
+    ``own ...`` hold the reviewer's text; a new row without a fingerprint is a finding the reviewer adds."""
     import csv
     import io
     from .exporters import neutralise_cell
     from .i18n import to_en
-    findings = [dict(f, extra=dict(f.get("extra") or {})) for f in findings]
+    findings = [dict(f, extra=dict(f.get("extra") or {})) for f in [*findings, *manual_findings(triage)]]
     apply(findings, triage, now, show=STATUSES)
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -1545,10 +1611,13 @@ def write_sheet(findings: list, triage: dict, lang: str = "en", now=None) -> str
         t, extra = f["extra"]["triage"], f["extra"]
         comp = extra.get("apex_component") if ar else extra.get("apex_component_en") or to_en(extra.get("apex_component") or "")
         snippet = str((f.get("snippet") if ar else f.get("snippet_en") or f.get("snippet")) or "")
+        own, manual = t.get("text") or {}, extra.get("manual")
         w.writerow([neutralise_cell(_one_line(v)) for v in (
             "" if t["status"] == "open" else t["status"].replace("_", " "), t.get("justification", ""), t.get("expires", ""),
-            f.get("severity"), (f.get("title_ar") if ar else f.get("title")) or f.get("title"), comp or "",
-            re.sub(r"^\[[^\]]*\]\s*", "", snippet)[:200], f.get("file") if ar else to_en(str(f.get("file") or "")), f.get("line") or "", f.get("rule_id"), f.get("fingerprint"))])
+            t.get("severity_original") or f.get("severity"), (f.get("title_ar") if ar else f.get("title")) or f.get("title"), comp or "",
+            re.sub(r"^\[[^\]]*\]\s*", "", snippet)[:200], f.get("file") if ar else to_en(str(f.get("file") or "")), f.get("line") or "",
+            (f.get("cwe") or "MANUAL") if manual else f.get("rule_id"), f.get("severity") if t.get("severity_original") else "",
+            own.get("title", ""), own.get("impact", ""), own.get("fix", ""), f.get("fingerprint"))])
     return buf.getvalue()
 
 
@@ -1580,17 +1649,53 @@ def read_sheet(path) -> list[dict]:
         def cell(key, raw=raw):
             value = str(raw.get(names.get(key, ""), "") or "").strip()
             return value[1:] if re.match(r"'[=+\-@]", value) else value
-        said = cell("decision").lower()
-        if not said:
+        def severity(key):
+            word = cell(key).lower()
+            hit = next((s for s, ws in _SHEET_SEVERITY.items() if word in ws), None)
+            if word and hit is None:
+                raise TriageError("e_sheet", row=n, why=_t_pair("sheet_severity", value=_clean(word, 60)))
+            return hit
+        said, fp = cell("decision").lower(), cell("fingerprint")
+        own = {k: cell("own " + k) for k in TEXT_KEYS}
+        if not fp or fp.startswith(MANUAL):
+            if not any(cell(k) for k in names if k):
+                continue                                 # an empty line
+            title = own["title"] or cell("issue")
+            if said in _SHEET_DELETE and fp:
+                out.append({"row": n, "fingerprint": fp, "delete": True})
+                continue
+            if said and said not in words:
+                raise TriageError("e_sheet", row=n, why=_t_pair("sheet_word", value=_clean(said, 60)))
+            if not title or not severity("severity"):
+                raise TriageError("e_sheet", row=n, why=_t_pair("sheet_new"))
+            status = words.get(said, "confirmed")
+            if status in JUSTIFICATION_REQUIRED and not cell("reason"):
+                raise TriageError("e_sheet", row=n, why=_t_pair("sheet_reason"))
+            cwe = re.search(r"\d+", cell("rule"))
+            out.append({"row": n, "fingerprint": fp, "status": status, "justification": cell("reason"),
+                        "expires": cell("expires") if status == "accepted_risk" else "",
+                        "manual": {"title": title, "severity": severity("new severity") or severity("severity"), "where": cell("where"),
+                                   "file": cell("file"), "line": int(cell("line")) if re.fullmatch(r"[0-9]{1,9}", cell("line")) else 0,
+                                   "cwe": f"CWE-{int(cwe.group())}" if cwe else "", "impact": own["impact"], "fix": own["fix"]}})
             continue
-        status, fp = words.get(said), cell("fingerprint")
+        if not said:
+            if any(own.values()) or cell("new severity"):
+                raise TriageError("e_sheet", row=n, why=_t_pair("sheet_undecided"))
+            continue
+        status = words.get(said)
         if status is None:
             raise TriageError("e_sheet", row=n, why=_t_pair("sheet_word", value=_clean(said, 60)))
         if not _KEY_RE.match(fp):
             raise TriageError("e_sheet", row=n, why=_t_pair("sheet_fp"))
         if status in JUSTIFICATION_REQUIRED and not cell("reason"):
             raise TriageError("e_sheet", row=n, why=_t_pair("sheet_reason"))
-        out.append({"row": n, "fingerprint": fp, "status": status, "justification": cell("reason"),
+        if cell("new severity") and not cell("reason"):
+            raise TriageError("e_sheet", row=n, why=_t_pair("sheet_reason"))
+        if "own title" in names:                         # a sheet written before 1.9 has no such columns: nothing to record
+            columns = {"own": {k: _clean(v) for k, v in own.items()}, "new_severity": severity("new severity")}
+        else:
+            columns = {}
+        out.append({**columns, "row": n, "fingerprint": fp, "status": status, "justification": cell("reason"),
                     "expires": cell("expires") if status == "accepted_risk" else "",
                     "finding": {"rule_id": cell("rule"), "file": cell("file"), "severity": cell("severity"), "title": cell("issue")}})
     return out
@@ -1600,17 +1705,56 @@ def apply_sheet(triage: dict, rows: list[dict], *, author: str, now=None) -> int
     """Record the decisions of :func:`read_sheet` that differ from the triage; returns how many."""
     entries, n = triage.get("findings") or {}, 0
     for r in rows:
+        if r.get("delete"):
+            n += entries.pop(r["fingerprint"], None) is not None
+            continue
+        if "manual" in r:
+            n += _apply_manual(triage, r, author, now)
+            continue
         old = entries.get(r["fingerprint"]) or {}
-        if (old.get("status", "open"), old.get("justification", ""), old.get("expires", "") or "") == \
-                (r["status"], _clean(r["justification"]), r["expires"]):
+        same = (old.get("status", "open"), old.get("justification", ""), old.get("expires", "") or "") == \
+                (r["status"], _clean(r["justification"]), r["expires"])
+        own = r.get("own")
+        text = None if own is None or {k: v for k, v in own.items() if v} == (old.get("text") or {}) else own
+        over = (old.get("severity_override") or {}).get("severity")
+        wanted = r.get("new_severity") if own is not None else over
+        if same and text is None and wanted == over:
             continue
         try:
-            set_status(triage, r["fingerprint"], r["status"], author=author, justification=r["justification"],
-                       expires=r["expires"] or None, now=now, finding=r["finding"])
+            if not same:
+                set_status(triage, r["fingerprint"], r["status"], author=author, justification=r["justification"],
+                           expires=r["expires"] or None, now=now, finding=r["finding"])
+            if text is not None:
+                set_text(triage, r["fingerprint"], text, author=author, now=now, finding=r["finding"])
+            if wanted != over:
+                override_severity(triage, r["fingerprint"], wanted, reason=r["justification"], author=author, now=now, finding=r["finding"])
         except TriageError as e:
             raise TriageError("e_sheet", row=r["row"], why=(e.message("en"), e.message("ar"))) from None
         n += 1
     return n
+
+
+def _apply_manual(triage: dict, r: dict, author: str, now) -> int:
+    """Add or change one manual finding; 1 when something was recorded."""
+    m, key, entries = r["manual"], r["fingerprint"], triage.setdefault("findings", {})
+    was = json.dumps({k: v for k, v in entries.get(key, {}).items() if k not in ("log", "updated", "author")}, sort_keys=True) if key else ""
+    probe: dict = {"findings": {}}
+    try:
+        made = add_manual(probe, author=author, now=now, justification=r["justification"], **m)
+        if r["status"] != "confirmed":
+            set_status(probe, made, r["status"], author=author, justification=r["justification"], expires=r["expires"] or None, now=now)
+    except TriageError as e:
+        raise TriageError("e_sheet", row=r["row"], why=(e.message("en"), e.message("ar"))) from None
+    key = key or made                                    # a corrected title keeps the key the sheet carries
+    was = was or json.dumps({k: v for k, v in entries.get(key, {}).items() if k not in ("log", "updated", "author")}, sort_keys=True)
+    old, new = entries.get(key) or {}, _prune(probe["findings"][made])
+    for k in ("first_seen", "fixed_at"):
+        if old.get(k) and new.get(k):
+            new[k] = old[k]
+    if was == json.dumps({k: v for k, v in new.items() if k not in ("log", "updated", "author")}, sort_keys=True):
+        return 0
+    entries[key] = {**new, "log": [*old.get("log", []), *new.get("log", [])]}
+    return 1
 
 
 def _t_pair(key: str, **kw) -> tuple[str, str]:
@@ -1681,6 +1825,11 @@ _HELP = {
                 "'git show origin/main:.kashif/triage.json > base.json' (missing/empty = no triage yet)",
         "fail_change": "exit 1 when there is anything to review",
         "sheet": "write the findings to a CSV file, to fill in the decisions in a spreadsheet",
+        "add": "add a finding you made yourself, as confirmed", "add_title": "what is wrong, in one line", "add_severity": "its severity",
+        "add_where": "page or component, for example: Page 5 > Region: Orders", "add_file": "file, relative to the project",
+        "add_line": "line in that file", "add_cwe": "weakness number, for example CWE-639",
+        "text": "write your own title, impact or remediation for a finding", "t_title": "your title",
+        "t_impact": "what can happen, in your words", "t_fix": "how to fix it, in your words", "add_note": "your note, shown in the report",
         "sheet_report": "Kashif JSON report", "sheet_out": "CSV file to write",
         "import_sheet": "record the decisions of a filled-in CSV file", "sheet_in": "the filled-in CSV file",
         "merge": "merge two triage files (usable as a git merge driver)",
@@ -1735,6 +1884,11 @@ _HELP = {
                 "'git show origin/main:.kashif/triage.json > base.json' (غيابه أو فراغه = لا فرز بعد)",
         "fail_change": "أعد رمز خروج 1 إذا وُجد ما يحتاج مراجعة",
         "sheet": "اكتب النتائج في ملف CSV لتعبئة القرارات في برنامج جداول",
+        "add": "أضف نتيجة وجدتها أنت، وتُسجَّل مؤكَّدة", "add_title": "المشكلة في سطر واحد", "add_severity": "خطورتها",
+        "add_where": "الصفحة أو المكوّن، مثل: صفحة 5 › منطقة: الطلبات", "add_file": "الملف نسبةً إلى المشروع",
+        "add_line": "السطر في ذلك الملف", "add_cwe": "رقم نقطة الضعف، مثل CWE-639",
+        "text": "اكتب عنوانك أو الأثر أو طريقة الإصلاح لنتيجة", "t_title": "عنوانك",
+        "t_impact": "ما الذي قد يحدث، بكلماتك", "t_fix": "طريقة الإصلاح، بكلماتك", "add_note": "ملاحظتك، تظهر في التقرير",
         "sheet_report": "تقرير JSON من كاشِف", "sheet_out": "ملف CSV المراد كتابته",
         "import_sheet": "سجّل قرارات ملف CSV بعد تعبئته", "sheet_in": "ملف CSV بعد تعبئته",
         "merge": "ادمج ملفَّي فرز (يصلح مشغّلَ دمج لـ git)",
@@ -1816,6 +1970,23 @@ def _parser(lang: str = "en") -> argparse.ArgumentParser:
     c = command("diff", "diff")
     c.add_argument("base", help=h("base"))
     c.add_argument("--fail-on-change", action="store_true", help=h("fail_change"))
+
+    c = command("add", "add")
+    c.add_argument("title", help=h("add_title"))
+    c.add_argument("--severity", required=True, choices=SEVERITIES, help=h("add_severity"))
+    c.add_argument("--where", default="", help=h("add_where"))
+    c.add_argument("--in-file", default="", metavar="PATH", help=h("add_file"))
+    c.add_argument("--line", type=int, default=0, help=h("add_line"))
+    c.add_argument("--cwe", default="", help=h("add_cwe"))
+    c.add_argument("--impact", default="", help=h("t_impact"))
+    c.add_argument("--fix", default="", help=h("t_fix"))
+    c.add_argument("--justification", "-j", default="", help=h("add_note"))
+
+    c = command("text", "text")
+    c.add_argument("fingerprint", help=h("fingerprint"))
+    c.add_argument("--title", help=h("t_title"))
+    c.add_argument("--impact", help=h("t_impact"))
+    c.add_argument("--fix", help=h("t_fix"))
 
     c = command("sheet", "sheet")
     c.add_argument("report", metavar="REPORT.json", help=h("sheet_report"))
@@ -2047,6 +2218,24 @@ def _run(args, lang: str) -> int:
                       file=_one_line(c["file"]) or "-", kind=c["kind"], old=c["from"], new=c["to"] or "-",
                       author=_one_line(c["author"]) or "-") for c in changes])
         return 1 if args.fail_on_change and changes else 0
+
+    if cmd == "add":
+        who, made = author(), []
+        update(path, lambda t: made.append(add_manual(
+            t, title=args.title, severity=args.severity, author=who, where=args.where, file=args.in_file, line=max(0, args.line),
+            cwe=args.cwe, impact=args.impact, fix=args.fix, justification=args.justification, now=now)))
+        emit({"fingerprint": made[0], "file": str(path)}, [_t(lang, "manual_done", fp=made[0], title=_one_line(args.title))])
+        return 0
+
+    if cmd == "text":
+        who, made = author(), []
+
+        def write(t: dict) -> None:
+            made.append(resolve_fingerprint(t, args.fingerprint))
+            set_text(t, made[0], {k: getattr(args, k) for k in TEXT_KEYS}, author=who, now=now)
+        update(path, write)
+        emit({"fingerprint": made[0], "file": str(path)}, [_t(lang, "text_done", fp=made[0])])
+        return 0
 
     if cmd == "sheet":
         findings = _read_report(args.report)
