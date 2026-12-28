@@ -353,7 +353,7 @@ def test_csv_and_markdown():
     a03 = next(r for r in rows if r["control"] == "A03")
     assert a03["status"] == "fail" and a03["high"] == "1" and a03["findings"] == "F-001" and a03["basis"] == "official"
     md = C.render_markdown(fs, frameworks=["owasp", "hipaa"])
-    assert "| A03 | A03:2021 Injection | 0 | 1 | 0 | 0 | 0 | Fail |" in md and "not a certification" in md.lower()
+    assert "| A03 | A03:2021 Injection | 0 | 1 | 0 | 0 | 0 | Open findings |" in md and "not a certification" in md.lower()
     assert "| A01 |" not in md and "164.312(d)" in md
 
 

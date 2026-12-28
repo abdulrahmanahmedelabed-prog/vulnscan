@@ -1,11 +1,17 @@
 """Signed reports: checking that a Kashif Pro report was not changed after it was made.
 
-Kashif Pro signs each PDF report with an Ed25519 key kept on the machine that made it. The signature is the
-last line of the file, after the PDF's own ``%%EOF`` (PDF readers ignore it)::
+Kashif Pro signs each PDF report with an Ed25519 key kept on the machine that made it. Since Kashif Pro 1.1 the
+signature is a comment line before ``startxref`` (PDF readers ignore it)::
+
+    %KASHIF-SIGNATURE 2 <start> <length> <public key, base64> <signature, base64>
+
+It covers ``DOMAIN2``, the line ``<start> <length>`` and every byte of the file but two: the line itself, and the
+``length`` hexadecimal digits at ``start``, the value of the standard PDF signature of the same file (which covers this
+line in turn, so neither can cover the other's value). Reports of Kashif Pro 1.0 end with the line::
 
     %KASHIF-SIGNATURE 1 <public key, base64> <signature, base64>
 
-The signature covers ``DOMAIN`` followed by every byte before that line. The report prints the key's
+after the PDF's own ``%%EOF``, which covers ``DOMAIN`` followed by every byte before it. The report prints the key's
 fingerprint on its cover, so a reader can check both that the file is intact and which key signed it.
 Verification is free and part of Kashif (``kashif verify-report FILE``): an auditor does not need a license.
 Nothing here touches the network.
@@ -25,8 +31,13 @@ from . import ed25519
 
 DOMAIN = b"kashif-signed-report/1\n"
 MARK = b"%KASHIF-SIGNATURE 1 "
+DOMAIN2 = b"kashif-signed-report/2\n"
+MARK2 = b"%KASHIF-SIGNATURE 2 "
 MAX_BYTES = 256 * 1024 * 1024
 _LINE = re.compile(rb"%KASHIF-SIGNATURE 1 ([A-Za-z0-9+/=]{40,48}) ([A-Za-z0-9+/=]{84,92})\r?\n?\Z")
+
+_LINE2 = re.compile(rb"%KASHIF-SIGNATURE 2 (\d{1,10}) (\d{1,5}) ([A-Za-z0-9+/=]{44}) ([A-Za-z0-9+/=]{88})\n"
+                    rb"(?=startxref\n\d+\n%%EOF\n\Z)")
 
 
 def fingerprint(public_key: bytes) -> str:
@@ -39,9 +50,31 @@ def signature_line(public_key: bytes, signature: bytes) -> bytes:
     return MARK + base64.b64encode(public_key) + b" " + base64.b64encode(signature) + b"\n"
 
 
+def _split2(data: bytes) -> tuple[bytes, bytes, bytes] | None:
+    at = data.rfind(MARK2)
+    m = _LINE2.match(data, at) if at > 0 else None
+    if not m:
+        return None
+    start, size = int(m.group(1)), int(m.group(2))
+    hole = data[start:start + size]
+    if start + size > at or data[start - 1:start] != b"<" or data[start + size:start + size + 1] != b">" \
+            or not re.fullmatch(rb"[0-9a-fA-F]*", hole):
+        return None
+    try:
+        key = base64.b64decode(m.group(3), validate=True)
+        sig = base64.b64decode(m.group(4), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    body = data[:start] + data[start + size:at] + data[m.end():]
+    return (DOMAIN2 + b"%d %d\n" % (start, size) + body, key, sig) if len(key) == 32 and len(sig) == 64 else None
+
+
 def split(data: bytes) -> tuple[bytes, bytes, bytes] | None:
-    """``(signed bytes, public key, signature)`` of a signed report, or None when the file carries no
+    """``(signed message, public key, signature)`` of a signed report, or None when the file carries no
     well-formed signature line."""
+    two = _split2(data)
+    if two:
+        return two
     start = data.rfind(MARK)
     if start <= 0:
         return None
@@ -55,7 +88,7 @@ def split(data: bytes) -> tuple[bytes, bytes, bytes] | None:
         return None
     if len(key) != 32 or len(sig) != 64:
         return None
-    return data[:start], key, sig
+    return DOMAIN + data[:start], key, sig
 
 
 class Result:
@@ -74,7 +107,7 @@ def verify(data: bytes) -> Result:
     if parts is None:
         return Result("unsigned")
     body, key, sig = parts
-    return Result("valid" if ed25519.verify(key, DOMAIN + body, sig) else "invalid", key)
+    return Result("valid" if ed25519.verify(key, body, sig) else "invalid", key)
 
 
 def _norm_fp(text: str) -> str:

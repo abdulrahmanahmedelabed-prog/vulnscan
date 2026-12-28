@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.2
+
+- Released with Kashif 1.8.2 (the extension follows the Kashif version). The extension itself is unchanged.
+
 ## 1.8.1
 
 - Released with Kashif 1.8.1 (the extension follows the Kashif version). The extension itself is unchanged.
